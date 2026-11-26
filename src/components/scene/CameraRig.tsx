@@ -25,6 +25,7 @@ interface CameraRigProps {
   projectionMode: ProjectionMode;
   fitCounter: number;
   focusRequest: FocusTargetRequest | null;
+  equipmentSubMode?: 'racks' | 'robots' | 'induction' | 'outbound' | 'charging_maint' | 'other';
   benchmarkSweepRef?: MutableRefObject<{ active: boolean; speedRadPerSec: number }>;
 }
 
@@ -86,6 +87,7 @@ export function CameraRig({
   projectionMode,
   fitCounter,
   focusRequest,
+  equipmentSubMode,
   benchmarkSweepRef,
 }: CameraRigProps) {
   const controlsRef = useRef<OrbitControlsImpl>(null);
@@ -113,6 +115,49 @@ export function CameraRig({
     const controls = controlsRef.current;
     const cam = activePersp ? perspCamRef.current : orthoCamRef.current;
     if (!cam) return;
+
+    if (viewPreset === 'equipment') {
+      const isWideStation =
+        equipmentSubMode === 'induction' ||
+        equipmentSubMode === 'outbound' ||
+        equipmentSubMode === 'charging_maint';
+      const target = isWideStation
+        ? new THREE.Vector3(0, 2.5, -1.5)
+        : new THREE.Vector3(0, 3.4, 0);
+      const isoDir = isWideStation
+        ? new THREE.Vector3(0.68, 0.56, 0.9).normalize()
+        : new THREE.Vector3(0.76, 0.42, 0.92).normalize();
+      const pos = target.clone().addScaledVector(isoDir, isWideStation ? 56 : 22);
+
+      const { spanX, spanY } = isWideStation
+        ? computeProjectedSpanForBox(-24, 24, 0, 12, -14, 12, target, pos)
+        : computeProjectedSpanForBox(-5.5, 5.5, 0, 10, -5.5, 5.5, target, pos);
+      cam.position.copy(pos);
+      cam.up.set(0, 1, 0);
+      cam.lookAt(target);
+
+      if (!activePersp && cam instanceof THREE.OrthographicCamera) {
+        const zoomX = (size.width * 0.72) / spanX;
+        const zoomY = (size.height * 0.72) / spanY;
+        cam.zoom = Math.max(8, Math.min(48, Math.min(zoomX, zoomY)));
+        cam.updateProjectionMatrix();
+      } else if (cam instanceof THREE.PerspectiveCamera) {
+        cam.fov = 38;
+        const fovRad = THREE.MathUtils.degToRad(cam.fov);
+        const aspect = Math.max(0.5, size.width / Math.max(1, size.height));
+        const distForHeight = spanY / (2 * 0.72 * Math.tan(fovRad / 2));
+        const distForWidth = spanX / (2 * 0.72 * aspect * Math.tan(fovRad / 2));
+        cam.position.copy(target).addScaledVector(isoDir, Math.max(distForHeight, distForWidth));
+        cam.updateProjectionMatrix();
+      }
+
+      if (controls) {
+        controls.target.copy(target);
+        controls.update();
+      }
+      invalidate();
+      return;
+    }
 
     if (viewPreset === 'exploded') {
       const target = new THREE.Vector3(12, 26, 0);
@@ -234,6 +279,7 @@ export function CameraRig({
     invalidate();
   }, [
     viewPreset,
+    equipmentSubMode,
     activePersp,
     fitCounter,
     explorerSelection,
@@ -476,8 +522,8 @@ export function CameraRig({
         dampingFactor={0.08}
         screenSpacePanning
         minZoom={0.12}
-        maxZoom={35}
-        minDistance={20}
+        maxZoom={55}
+        minDistance={viewPreset === 'equipment' ? 4 : 20}
         maxDistance={5000}
         maxPolarAngle={Math.PI * 0.92}
         onChange={() => invalidate()}

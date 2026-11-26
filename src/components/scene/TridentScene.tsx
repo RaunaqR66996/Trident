@@ -1,10 +1,39 @@
-import { useMemo, useRef, type MutableRefObject } from 'react';
+import { memo, useMemo, useRef, type MutableRefObject } from 'react';
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { AutomationFieldData } from '../../model/automationField';
 import type { ExplorerSelectionResult } from '../../model/explorerModel';
 import type { StructuralFrameworkData } from '../../model/structuralFramework';
 import type { StructuralModelData } from '../../model/structuralModel';
+import type {
+  AmrAnimationDemo,
+  AmrRackCompatibilityReport as AmrToRackReport,
+  AmrRobotModel,
+  AmrStatusMode,
+} from '../../equipment/amrRobotTypes';
+import type {
+  InductionSequencePhase,
+  InductionStationModel,
+} from '../../equipment/inductionStationTypes';
+import type {
+  ChargingDemoPhase,
+  ChargingMaintenanceModel,
+} from '../../equipment/chargingMaintenanceTypes';
+import type {
+  OutboundSequencePhase,
+  OutboundStationModel,
+} from '../../equipment/outboundStationTypes';
+import type { FacilityDeploymentData } from '../../equipment/facilityDeploymentTypes';
+import type { MasterFacilityZoningConfig } from '../../zoning/facilityZoningTypes';
+import type {
+  EquipmentLodPreviewMode,
+  EquipmentPrototypeDefinition,
+  RobotRackCompatibilityReport,
+} from '../../equipment/equipmentTypes';
+import type {
+  RackGridCompatibilityReport,
+  StorageRackModel,
+} from '../../equipment/storageRackTypes';
 import type {
   GraphicsSettings,
   LodTier,
@@ -22,6 +51,13 @@ import { AutomationFieldLayer } from './AutomationFieldLayer';
 import { BuildingDimensions } from './BuildingDimensions';
 import { CameraRig, type FocusTargetRequest } from './CameraRig';
 import { ConcreteFloorsLayer } from './ConcreteFloorsLayer';
+import { ChargingMaintenanceStage } from './ChargingMaintenanceStage';
+import { EquipmentLibraryStage } from './EquipmentLibraryStage';
+import { FacilityEquipmentLayer } from './FacilityEquipmentLayer';
+import { FacilityZoningLayer } from './FacilityZoningLayer';
+import { InductionStationStage } from './InductionStationStage';
+import { OutboundStationStage } from './OutboundStationStage';
+import { RobotInspectionStage } from './RobotInspectionStage';
 import { ExplodedFloorDetail } from './ExplodedFloorDetail';
 import { LoadPathLayer } from './LoadPathLayer';
 import { PerformanceProbe } from './PerformanceProbe';
@@ -30,6 +66,50 @@ import { SiteAndFoundation } from './SiteAndFoundation';
 import { StructuralColumns } from './StructuralColumns';
 import { StructuralFrameworkLayer } from './StructuralFrameworkLayer';
 import { StructuralGrid } from './StructuralGrid';
+
+export interface EquipmentViewerSceneState {
+  readonly subMode: 'racks' | 'robots' | 'induction' | 'outbound' | 'charging_maint' | 'other';
+  readonly equipment: EquipmentPrototypeDefinition;
+  readonly rackModel: StorageRackModel;
+  readonly isRackInspectionMode: boolean;
+  readonly showLoadedInventory: boolean;
+  readonly showDimensions: boolean;
+  readonly showBarcodeCellPad: boolean;
+  readonly gridValidation: RackGridCompatibilityReport;
+  readonly lodPreview: EquipmentLodPreviewMode;
+  readonly rotationDeg: number;
+  readonly showFootprint: boolean;
+  readonly showTurningEnvelope: boolean;
+  readonly showDockingInterfaces: boolean;
+  readonly showCellGrid: boolean;
+  readonly pairTestActive: boolean;
+  readonly pairRobot: EquipmentPrototypeDefinition;
+  readonly pairRack: EquipmentPrototypeDefinition;
+  readonly pairDocked: boolean;
+  readonly compatibilityReport: RobotRackCompatibilityReport;
+  readonly amrRobot: AmrRobotModel;
+  readonly amrPairedRack: StorageRackModel;
+  readonly amrCompatibilityReport: AmrToRackReport;
+  readonly amrShowPairedRack: boolean;
+  readonly amrAnimationDemo: AmrAnimationDemo;
+  readonly amrAnimationPlaying: boolean;
+  readonly amrManualLiftFraction: number;
+  readonly amrStatusMode: AmrStatusMode;
+  readonly inductionStation: InductionStationModel;
+  readonly inductionSequencePhase: InductionSequencePhase;
+  readonly inductionSequencePlaying: boolean;
+  readonly inductionShowBufferRacks: boolean;
+  readonly inductionShowSeparationZone: boolean;
+  readonly outboundStation: OutboundStationModel;
+  readonly outboundSequencePhase: OutboundSequencePhase;
+  readonly outboundSequencePlaying: boolean;
+  readonly outboundShowSeparationZone: boolean;
+  readonly chargingMaintModel: ChargingMaintenanceModel;
+  readonly chargingDemoPhase: ChargingDemoPhase;
+  readonly chargingDemoPlaying: boolean;
+  readonly chargingShowSpareRobots: boolean;
+  readonly chargingShowHighwayZone: boolean;
+}
 
 interface TridentSceneProps {
   model: StructuralModelData;
@@ -43,6 +123,13 @@ interface TridentSceneProps {
   slabControls: SlabControlState;
   visibility: VisibilityState;
   graphics: GraphicsSettings;
+  equipmentViewer: EquipmentViewerSceneState;
+  facilityDeployment: FacilityDeploymentData;
+  zoningConfig: MasterFacilityZoningConfig;
+  selectedZoneId: string | null;
+  showZoneBoundaries: boolean;
+  showZoneNames: boolean;
+  onSelectZone: (zoneId: string, floorId: FloorLevelId) => void;
   lastRebuildMs: number;
   workerEnabled: boolean;
   telemetryLiveRef: MutableRefObject<RendererTelemetrySnapshot>;
@@ -58,7 +145,7 @@ interface TridentSceneProps {
   focusRequest: FocusTargetRequest | null;
 }
 
-export function TridentScene({
+export const TridentScene = memo(function TridentScene({
   model,
   floorFields,
   framework,
@@ -70,6 +157,13 @@ export function TridentScene({
   slabControls,
   visibility,
   graphics,
+  equipmentViewer,
+  facilityDeployment,
+  zoningConfig,
+  selectedZoneId,
+  showZoneBoundaries,
+  showZoneNames,
+  onSelectZone,
   lastRebuildMs,
   workerEnabled,
   telemetryLiveRef,
@@ -151,8 +245,12 @@ export function TridentScene({
   const isMultiFloorOverview =
     explorerSelection.activeFloorIds.length > 1 && explorerSelection.isEntireFloor;
 
-  const shadowDirtyKey = `${viewPreset}|${explorerSelection.activeFloorIds.join(',')}|${explorerSelection.activeModuleIds.size}|${floorOffsets.L01}|${floorOffsets.L02}|${visibility.columns}|${visibility.concreteSlabs}|${visibility.primaryGirders}|${visibility.secondaryBeams}|${visibility.trusses}|${graphics.shadowsEnabled}|${shadowRes}|${slabControls.explodeFactor}`;
-  const sceneDirtyKey = `${shadowDirtyKey}|${JSON.stringify(visibility)}|${JSON.stringify(clipping)}|${JSON.stringify(slabControls)}|${selectedColumnId}|${selectedNodeId}|${selectedMemberId}|${graphics.lodBias}|${effectiveDpr}|${graphics.renderMode}|${lastRebuildMs}`;
+  const eqDirtyKey =
+    viewPreset === 'equipment'
+      ? `${equipmentViewer.subMode}|${equipmentViewer.equipment.id}|${JSON.stringify(equipmentViewer.equipment.dimensions)}|${equipmentViewer.isRackInspectionMode}|${equipmentViewer.rackModel.family}|${JSON.stringify(equipmentViewer.rackModel.params)}|${equipmentViewer.showLoadedInventory}|${equipmentViewer.showDimensions}|${equipmentViewer.showBarcodeCellPad}|${equipmentViewer.lodPreview}|${equipmentViewer.rotationDeg}|${equipmentViewer.showFootprint}|${equipmentViewer.showTurningEnvelope}|${equipmentViewer.showDockingInterfaces}|${equipmentViewer.showCellGrid}|${equipmentViewer.pairTestActive}|${equipmentViewer.pairRobot.id}|${equipmentViewer.pairRack.id}|${equipmentViewer.pairDocked}|${equipmentViewer.amrRobot.key}|${JSON.stringify(equipmentViewer.amrRobot.params)}|${equipmentViewer.amrPairedRack.family}|${equipmentViewer.amrShowPairedRack}|${equipmentViewer.amrAnimationDemo}|${equipmentViewer.amrAnimationPlaying}|${equipmentViewer.amrManualLiftFraction}|${equipmentViewer.amrStatusMode}|${equipmentViewer.inductionStation.key}|${JSON.stringify(equipmentViewer.inductionStation.params)}|${equipmentViewer.inductionSequencePhase}|${equipmentViewer.inductionSequencePlaying}|${equipmentViewer.inductionShowBufferRacks}|${equipmentViewer.inductionShowSeparationZone}|${equipmentViewer.outboundStation.key}|${JSON.stringify(equipmentViewer.outboundStation.params)}|${equipmentViewer.outboundSequencePhase}|${equipmentViewer.outboundSequencePlaying}|${equipmentViewer.outboundShowSeparationZone}|${equipmentViewer.chargingMaintModel.key}|${JSON.stringify(equipmentViewer.chargingMaintModel.params)}|${equipmentViewer.chargingDemoPhase}|${equipmentViewer.chargingDemoPlaying}|${equipmentViewer.chargingShowSpareRobots}|${equipmentViewer.chargingShowHighwayZone}`
+      : '';
+  const shadowDirtyKey = `${viewPreset}|${explorerSelection.activeFloorIds.join(',')}|${explorerSelection.activeModuleIds.size}|${floorOffsets.L01}|${floorOffsets.L02}|${visibility.columns}|${visibility.concreteSlabs}|${visibility.primaryGirders}|${visibility.secondaryBeams}|${visibility.trusses}|${visibility.deployedRacks}|${visibility.deployedRobots}|${visibility.deployedStations}|${visibility.deployedCharging}|${facilityDeployment.config.scope}|${facilityDeployment.config.showLoadedRacks}|${facilityDeployment.summary.racksByType.total}|${graphics.shadowsEnabled}|${shadowRes}|${slabControls.explodeFactor}|${eqDirtyKey}`;
+  const sceneDirtyKey = `${shadowDirtyKey}|${JSON.stringify(visibility)}|${JSON.stringify(clipping)}|${JSON.stringify(slabControls)}|${selectedColumnId}|${selectedNodeId}|${selectedMemberId}|${selectedZoneId}|${showZoneBoundaries}|${showZoneNames}|${zoningConfig.floors.L00.zones.length}:${zoningConfig.floors.L01.zones.length}:${zoningConfig.floors.L02.zones.length}|${graphics.lodBias}|${effectiveDpr}|${graphics.renderMode}|${lastRebuildMs}`;
 
   return (
     <Canvas
@@ -219,10 +317,99 @@ export function TridentScene({
         projectionMode={projectionMode}
         fitCounter={fitCounter}
         focusRequest={focusRequest}
+        equipmentSubMode={equipmentViewer.subMode}
         benchmarkSweepRef={benchmarkSweepRef}
       />
 
-      {viewPreset === 'exploded' ? (
+      {viewPreset === 'equipment' && equipmentViewer.subMode === 'charging_maint' ? (
+        <ChargingMaintenanceStage
+          model={equipmentViewer.chargingMaintModel}
+          demoPhase={equipmentViewer.chargingDemoPhase}
+          demoPlaying={equipmentViewer.chargingDemoPlaying}
+          showSpareRobots={equipmentViewer.chargingShowSpareRobots}
+          showHighwayZone={equipmentViewer.chargingShowHighwayZone}
+          showTurningEnvelope={equipmentViewer.showTurningEnvelope}
+          showDimensions={equipmentViewer.showDimensions}
+          showCellGrid={equipmentViewer.showCellGrid}
+          lodPreview={equipmentViewer.lodPreview}
+          rotationDeg={equipmentViewer.rotationDeg}
+          shadowsEnabled={graphics.shadowsEnabled}
+          lodTierRef={lodTierRef}
+        />
+      ) : viewPreset === 'equipment' && equipmentViewer.subMode === 'outbound' ? (
+        <OutboundStationStage
+          station={equipmentViewer.outboundStation}
+          sequencePhase={equipmentViewer.outboundSequencePhase}
+          sequencePlaying={equipmentViewer.outboundSequencePlaying}
+          showSeparationZone={equipmentViewer.outboundShowSeparationZone}
+          showTurningEnvelope={equipmentViewer.showTurningEnvelope}
+          showDimensions={equipmentViewer.showDimensions}
+          showCellGrid={equipmentViewer.showCellGrid}
+          lodPreview={equipmentViewer.lodPreview}
+          rotationDeg={equipmentViewer.rotationDeg}
+          shadowsEnabled={graphics.shadowsEnabled}
+          lodTierRef={lodTierRef}
+        />
+      ) : viewPreset === 'equipment' && equipmentViewer.subMode === 'induction' ? (
+        <InductionStationStage
+          station={equipmentViewer.inductionStation}
+          sequencePhase={equipmentViewer.inductionSequencePhase}
+          sequencePlaying={equipmentViewer.inductionSequencePlaying}
+          showBufferRacks={equipmentViewer.inductionShowBufferRacks}
+          showSeparationZone={equipmentViewer.inductionShowSeparationZone}
+          showTurningEnvelope={equipmentViewer.showTurningEnvelope}
+          showDimensions={equipmentViewer.showDimensions}
+          showCellGrid={equipmentViewer.showCellGrid}
+          lodPreview={equipmentViewer.lodPreview}
+          rotationDeg={equipmentViewer.rotationDeg}
+          shadowsEnabled={graphics.shadowsEnabled}
+          lodTierRef={lodTierRef}
+        />
+      ) : viewPreset === 'equipment' && equipmentViewer.subMode === 'robots' ? (
+        <RobotInspectionStage
+          robot={equipmentViewer.amrRobot}
+          pairedRack={equipmentViewer.amrPairedRack}
+          compatibilityReport={equipmentViewer.amrCompatibilityReport}
+          showPairedRack={equipmentViewer.amrShowPairedRack}
+          showLoadedInventory={equipmentViewer.showLoadedInventory}
+          animationDemo={equipmentViewer.amrAnimationDemo}
+          animationPlaying={equipmentViewer.amrAnimationPlaying}
+          manualLiftFraction={equipmentViewer.amrManualLiftFraction}
+          statusMode={equipmentViewer.amrStatusMode}
+          lodPreview={equipmentViewer.lodPreview}
+          rotationDeg={equipmentViewer.rotationDeg}
+          showFootprint={equipmentViewer.showFootprint}
+          showTurningEnvelope={equipmentViewer.showTurningEnvelope}
+          showDimensions={equipmentViewer.showDimensions}
+          showBarcodeCellPad={equipmentViewer.showBarcodeCellPad}
+          showCellGrid={equipmentViewer.showCellGrid}
+          shadowsEnabled={graphics.shadowsEnabled}
+          lodTierRef={lodTierRef}
+        />
+      ) : viewPreset === 'equipment' ? (
+        <EquipmentLibraryStage
+          equipment={equipmentViewer.equipment}
+          rackModel={equipmentViewer.rackModel}
+          isRackInspectionMode={equipmentViewer.isRackInspectionMode}
+          showLoadedInventory={equipmentViewer.showLoadedInventory}
+          showDimensions={equipmentViewer.showDimensions}
+          showBarcodeCellPad={equipmentViewer.showBarcodeCellPad}
+          gridValidation={equipmentViewer.gridValidation}
+          lodPreview={equipmentViewer.lodPreview}
+          rotationDeg={equipmentViewer.rotationDeg}
+          showFootprint={equipmentViewer.showFootprint}
+          showTurningEnvelope={equipmentViewer.showTurningEnvelope}
+          showDockingInterfaces={equipmentViewer.showDockingInterfaces}
+          showCellGrid={equipmentViewer.showCellGrid}
+          pairTestActive={equipmentViewer.pairTestActive}
+          pairRobot={equipmentViewer.pairRobot}
+          pairRack={equipmentViewer.pairRack}
+          pairDocked={equipmentViewer.pairDocked}
+          compatibilityReport={equipmentViewer.compatibilityReport}
+          shadowsEnabled={graphics.shadowsEnabled}
+          lodTierRef={lodTierRef}
+        />
+      ) : viewPreset === 'exploded' ? (
         <ExplodedFloorDetail
           structuralModel={model}
           framework={framework}
@@ -294,6 +481,37 @@ export function TridentScene({
               );
             })}
 
+          <FacilityEquipmentLayer
+            deployment={facilityDeployment}
+            activeFloorIds={explorerSelection.activeFloorIds}
+            activeModuleIds={explorerSelection.activeModuleIds}
+            floorOffsets={floorOffsets}
+            visibility={visibility}
+            clippingPlanes={clippingPlanes}
+            shadowsEnabled={graphics.shadowsEnabled}
+            isMultiFloorOverview={isMultiFloorOverview}
+            lodBias={graphics.lodBias}
+          />
+
+          <FacilityZoningLayer
+            zoningConfig={zoningConfig}
+            activeFloorIds={explorerSelection.activeFloorIds}
+            floorElevations={{
+              L00: model.elevations.datumFt,
+              L01: framework.firstFloorFflFt,
+              L02: framework.secondFloorFflFt,
+            }}
+            floorOffsets={floorOffsets}
+            buildingLengthFt={model.config.building.lengthFt}
+            buildingWidthFt={model.config.building.widthFt}
+            visible={visibility.facilityZones}
+            showBoundaries={showZoneBoundaries}
+            showNames={showZoneNames && visibility.zoneLabels}
+            selectedZoneId={selectedZoneId}
+            onSelectZone={onSelectZone}
+            clippingPlanes={clippingPlanes}
+          />
+
           <StructuralColumns
             model={model}
             framework={framework}
@@ -342,4 +560,4 @@ export function TridentScene({
       )}
     </Canvas>
   );
-}
+});

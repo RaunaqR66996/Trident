@@ -30,19 +30,103 @@ import type {
   VisibilityState,
 } from './types/viewport';
 import { useTridentFieldCompute } from './workers/useTridentFieldCompute';
+import {
+  evaluateRobotRackCompatibility,
+} from './equipment/equipmentCompatibility';
+import { buildEquipmentPrototype } from './equipment/equipmentLibrary';
+import {
+  buildAmrRobotModel,
+  evaluateAmrToRackCompatibility,
+} from './equipment/amrRobotLibrary';
+import type {
+  AmrAnimationDemo,
+  AmrRobotModelKey,
+  AmrRobotParams,
+  AmrStatusMode,
+} from './equipment/amrRobotTypes';
+import { buildInductionStationModel } from './equipment/inductionStationLibrary';
+import type {
+  InductionSequencePhase,
+  InductionStationKey,
+  InductionStationParams,
+} from './equipment/inductionStationTypes';
+import { buildOutboundStationModel } from './equipment/outboundStationLibrary';
+import type {
+  OutboundSequencePhase,
+  OutboundStationKey,
+  OutboundStationParams,
+} from './equipment/outboundStationTypes';
+import {
+  buildChargingMaintenanceModel,
+} from './equipment/chargingMaintenanceLibrary';
+import type {
+  ChargingDemoPhase,
+  ChargingMaintenanceKey,
+  ChargingMaintenanceParams,
+} from './equipment/chargingMaintenanceTypes';
+import {
+  DEFAULT_FACILITY_DEPLOYMENT_CONFIG,
+  buildFacilityDeployment,
+} from './equipment/facilityDeploymentEngine';
+import type {
+  FacilityDeploymentConfig,
+  FloorDeploymentParams,
+} from './equipment/facilityDeploymentTypes';
+import {
+  buildStorageRackModel,
+  validateRackAgainstStorageGrid,
+} from './equipment/storageRackLibrary';
+import type {
+  EquipmentDimensions,
+  EquipmentLodPreviewMode,
+  EquipmentTypeId,
+} from './equipment/equipmentTypes';
+import type {
+  StorageRackFamily,
+  StorageRackParams,
+} from './equipment/storageRackTypes';
 import type { FocusTargetRequest } from './components/scene/CameraRig';
-import { TridentScene } from './components/scene/TridentScene';
+import { TridentScene, type EquipmentViewerSceneState } from './components/scene/TridentScene';
 import { HeaderOverlay } from './components/ui/HeaderOverlay';
 import { ViewportToolbar } from './components/ui/ViewportToolbar';
+import { WorkspaceStatusBar } from './components/ui/WorkspaceStatusBar';
+import { PanelFlyout } from './components/ui/WorkspacePrimitives';
 import { FloorSectionExplorerPanel } from './components/ui/FloorSectionExplorerPanel';
+import { EquipmentLibraryPanel } from './components/ui/EquipmentLibraryPanel';
+import {
+  RightInspectorSidebar,
+  type RightSidebarTabId,
+} from './components/ui/RightInspectorSidebar';
+import { RIGHT_SIDEBAR_DEFAULT_WIDTH } from './components/ui/SidebarPrimitives';
 import { ColumnInspector } from './components/ui/ColumnInspector';
 import { NodeInspector } from './components/ui/NodeInspector';
 import { StructuralInspector } from './components/ui/StructuralInspector';
 import { FramingComparisonPanel } from './components/ui/FramingComparisonPanel';
 import { ModuleManagerPanel } from './components/ui/ModuleManagerPanel';
 import { ConfigPanel } from './components/ui/ConfigPanel';
-import { PerformanceMonitorPanel } from './components/ui/PerformanceMonitorPanel';
 import { AxisLegend } from './components/ui/AxisLegend';
+import { FacilityLayoutEditor } from './components/ui/FacilityLayoutEditor';
+import { buildStructuralValidationRegister } from './model/structuralValidationRegister';
+import { createDefaultMasterZoningConfig } from './zoning/facilityZoningDefaults';
+import { analyzeMasterFacilityZoning } from './zoning/facilityZoningEngine';
+import type {
+  MasterFacilityZoningConfig,
+  SavedZoningPreset,
+} from './zoning/facilityZoningTypes';
+
+const ZONING_PRESETS_STORAGE_KEY = 'trident.zoning.presets.v1';
+
+function loadSavedZoningPresets(): SavedZoningPreset[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(ZONING_PRESETS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as SavedZoningPreset[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 export function App() {
   const [config, setConfig] = useState<TridentStructuralConfig>(() => cloneDefaultConfig());
@@ -98,17 +182,51 @@ export function App() {
     storageBarcodes: true,
     travelBarcodes: true,
     restrictedLocations: true,
+    deployedRacks: true,
+    deployedRobots: true,
+    deployedStations: true,
+    deployedCharging: true,
+    facilityZones: true,
+    zoneLabels: true,
   });
 
   const [selectedColumnId, setSelectedColumnId] = useState<string | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
 
-  const [explorerOpen, setExplorerOpen] = useState(true);
+  const [explorerOpen, setExplorerOpen] = useState(false);
   const [framingOpen, setFramingOpen] = useState(false);
   const [modulesOpen, setModulesOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
-  const [perfOpen, setPerfOpen] = useState(true);
+  const [equipmentLibOpen, setEquipmentLibOpen] = useState(true);
+  const [legendOpen, setLegendOpen] = useState(false);
+  const [fullscreenViewport, setFullscreenViewport] = useState(false);
+  const [pinnedPanels, setPinnedPanels] = useState({
+    explorer: false,
+    inspector: true,
+    equipmentLibrary: true,
+    framing: false,
+    modules: false,
+    config: false,
+  });
+  const [rightSidebarOpen, setRightSidebarOpen] = useState(false);
+  const [rightSidebarCollapsed, setRightSidebarCollapsed] = useState(false);
+  const [rightSidebarTab, setRightSidebarTab] = useState<RightSidebarTabId>('equipment');
+  const [rightSidebarWidthPx, setRightSidebarWidthPx] = useState(RIGHT_SIDEBAR_DEFAULT_WIDTH);
+  const [deploymentConfig, setDeploymentConfig] = useState<FacilityDeploymentConfig>(
+    DEFAULT_FACILITY_DEPLOYMENT_CONFIG,
+  );
+  const [zoningConfig, setZoningConfig] = useState<MasterFacilityZoningConfig>(() =>
+    createDefaultMasterZoningConfig(),
+  );
+  const [layoutEditorOpen, setLayoutEditorOpen] = useState(false);
+  const [layoutFloorId, setLayoutFloorId] = useState<FloorLevelId>('L00');
+  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
+  const [showZoneBoundaries, setShowZoneBoundaries] = useState(true);
+  const [showZoneNames, setShowZoneNames] = useState(true);
+  const [savedZoningPresets, setSavedZoningPresets] = useState<SavedZoningPreset[]>(() =>
+    loadSavedZoningPresets(),
+  );
   const [fitCounter, setFitCounter] = useState(0);
   const [focusRequest, setFocusRequest] = useState<FocusTargetRequest | null>(null);
 
@@ -127,6 +245,70 @@ export function App() {
   const [benchmarkRunning, setBenchmarkRunning] = useState(false);
   const [benchmarkProgressLabel, setBenchmarkProgressLabel] = useState<string | null>(null);
 
+  const [selectedEquipmentId, setSelectedEquipmentId] =
+    useState<EquipmentTypeId>('mpu_pallet_rack');
+  const [equipmentDimOverrides, setEquipmentDimOverrides] = useState<
+    Partial<Record<EquipmentTypeId, Partial<EquipmentDimensions>>>
+  >({});
+  const [rackFamily, setRackFamily] = useState<StorageRackFamily>('mpu');
+  const [inspectionSubMode, setInspectionSubMode] = useState<
+    'racks' | 'robots' | 'induction' | 'outbound' | 'charging_maint' | 'other'
+  >('charging_maint');
+  const [isRackInspectionMode, setIsRackInspectionMode] = useState(true);
+  const [chargingMaintKey, setChargingMaintKey] =
+    useState<ChargingMaintenanceKey>('auto_charging_dock');
+  const [chargingMaintParamOverrides, setChargingMaintParamOverrides] = useState<
+    Partial<Record<ChargingMaintenanceKey, Partial<ChargingMaintenanceParams>>>
+  >({});
+  const [chargingDemoPhase, setChargingDemoPhase] = useState<ChargingDemoPhase>('auto_loop');
+  const [chargingDemoPlaying, setChargingDemoPlaying] = useState(false);
+  const [chargingShowSpareRobots, setChargingShowSpareRobots] = useState(true);
+  const [chargingShowHighwayZone, setChargingShowHighwayZone] = useState(true);
+  const [outboundKey, setOutboundKey] = useState<OutboundStationKey>('pallet_outbound');
+  const [outboundParamOverrides, setOutboundParamOverrides] = useState<
+    Partial<Record<OutboundStationKey, Partial<OutboundStationParams>>>
+  >({});
+  const [outboundSequencePhase, setOutboundSequencePhase] =
+    useState<OutboundSequencePhase>('auto_loop');
+  const [outboundSequencePlaying, setOutboundSequencePlaying] = useState(false);
+  const [outboundShowSeparationZone, setOutboundShowSeparationZone] = useState(true);
+  const [inductionKey, setInductionKey] = useState<InductionStationKey>('pallet_induction');
+  const [inductionParamOverrides, setInductionParamOverrides] = useState<
+    Partial<Record<InductionStationKey, Partial<InductionStationParams>>>
+  >({});
+  const [inductionSequencePhase, setInductionSequencePhase] =
+    useState<InductionSequencePhase>('auto_loop');
+  const [inductionSequencePlaying, setInductionSequencePlaying] = useState(false);
+  const [inductionShowBufferRacks, setInductionShowBufferRacks] = useState(true);
+  const [inductionShowSeparationZone, setInductionShowSeparationZone] = useState(true);
+  const [amrModelKey, setAmrModelKey] = useState<AmrRobotModelKey>('heavy_pallet_amr');
+  const [amrParamOverrides, setAmrParamOverrides] = useState<
+    Partial<Record<AmrRobotModelKey, Partial<AmrRobotParams>>>
+  >({});
+  const [amrPairedRackFamily, setAmrPairedRackFamily] = useState<StorageRackFamily>('mpu');
+  const [amrShowPairedRack, setAmrShowPairedRack] = useState(true);
+  const [amrAnimationDemo, setAmrAnimationDemo] = useState<AmrAnimationDemo>('static');
+  const [amrAnimationPlaying, setAmrAnimationPlaying] = useState(true);
+  const [amrManualLiftFraction, setAmrManualLiftFraction] = useState(0);
+  const [amrStatusMode, setAmrStatusMode] = useState<AmrStatusMode>('idle');
+  const [rackParamOverrides, setRackParamOverrides] = useState<
+    Partial<Record<StorageRackFamily, Partial<StorageRackParams>>>
+  >({});
+  const [showLoadedInventory, setShowLoadedInventory] = useState(true);
+  const [showRackDimensions, setShowRackDimensions] = useState(true);
+  const [showBarcodeCellPad, setShowBarcodeCellPad] = useState(true);
+  const [equipmentLodPreview, setEquipmentLodPreview] =
+    useState<EquipmentLodPreviewMode>('close');
+  const [equipmentRotationDeg, setEquipmentRotationDeg] = useState(25);
+  const [showEqFootprint, setShowEqFootprint] = useState(true);
+  const [showEqTurning, setShowEqTurning] = useState(true);
+  const [showEqDocking, setShowEqDocking] = useState(true);
+  const [showEqCellGrid, setShowEqCellGrid] = useState(true);
+  const [pairTestActive, setPairTestActive] = useState(false);
+  const [pairRobotId, setPairRobotId] = useState<EquipmentTypeId>('heavy_pallet_robot');
+  const [pairRackId, setPairRackId] = useState<EquipmentTypeId>('mpu_pallet_rack');
+  const [pairDocked, setPairDocked] = useState(true);
+
   const {
     model,
     groundField,
@@ -138,10 +320,231 @@ export function App() {
     workerEnabled,
   } = useTridentFieldCompute(config, moduleAssignments);
 
+  const activeEquipment = useMemo(
+    () => buildEquipmentPrototype(selectedEquipmentId, equipmentDimOverrides[selectedEquipmentId]),
+    [selectedEquipmentId, equipmentDimOverrides],
+  );
+  const activeRackModel = useMemo(
+    () => buildStorageRackModel(rackFamily, rackParamOverrides[rackFamily]),
+    [rackFamily, rackParamOverrides],
+  );
+  const rackGridValidation = useMemo(
+    () => validateRackAgainstStorageGrid(activeRackModel, config),
+    [activeRackModel, config],
+  );
+  const pairRobotPrototype = useMemo(
+    () => buildEquipmentPrototype(pairRobotId, equipmentDimOverrides[pairRobotId]),
+    [pairRobotId, equipmentDimOverrides],
+  );
+  const pairRackPrototype = useMemo(
+    () => buildEquipmentPrototype(pairRackId, equipmentDimOverrides[pairRackId]),
+    [pairRackId, equipmentDimOverrides],
+  );
+  const equipmentCompatibilityReport = useMemo(
+    () =>
+      evaluateRobotRackCompatibility(pairRobotPrototype, pairRackPrototype, {
+        clearHeightFt: config.framework.automationClearHeightFt,
+      }),
+    [pairRobotPrototype, pairRackPrototype, config.framework.automationClearHeightFt],
+  );
+  const activeAmrRobot = useMemo(
+    () => buildAmrRobotModel(amrModelKey, amrParamOverrides[amrModelKey]),
+    [amrModelKey, amrParamOverrides],
+  );
+  const amrPairedRackModel = useMemo(
+    () => buildStorageRackModel(amrPairedRackFamily, rackParamOverrides[amrPairedRackFamily]),
+    [amrPairedRackFamily, rackParamOverrides],
+  );
+  const amrCompatibilityReport = useMemo(
+    () => evaluateAmrToRackCompatibility(activeAmrRobot, amrPairedRackModel, config),
+    [activeAmrRobot, amrPairedRackModel, config],
+  );
+  const activeInductionStation = useMemo(
+    () =>
+      buildInductionStationModel(inductionKey, inductionParamOverrides[inductionKey], config),
+    [inductionKey, inductionParamOverrides, config],
+  );
+  const activeOutboundStation = useMemo(
+    () => buildOutboundStationModel(outboundKey, outboundParamOverrides[outboundKey], config),
+    [outboundKey, outboundParamOverrides, config],
+  );
+  const activeChargingMaintModel = useMemo(
+    () =>
+      buildChargingMaintenanceModel(
+        chargingMaintKey,
+        chargingMaintParamOverrides[chargingMaintKey],
+        config,
+      ),
+    [chargingMaintKey, chargingMaintParamOverrides, config],
+  );
+  const equipmentViewerState = useMemo<EquipmentViewerSceneState>(
+    () => ({
+      subMode: inspectionSubMode,
+      equipment: activeEquipment,
+      rackModel: activeRackModel,
+      isRackInspectionMode,
+      showLoadedInventory,
+      showDimensions: showRackDimensions,
+      showBarcodeCellPad,
+      gridValidation: rackGridValidation,
+      lodPreview: equipmentLodPreview,
+      rotationDeg: equipmentRotationDeg,
+      showFootprint: showEqFootprint,
+      showTurningEnvelope: showEqTurning,
+      showDockingInterfaces: showEqDocking,
+      showCellGrid: showEqCellGrid,
+      pairTestActive,
+      pairRobot: pairRobotPrototype,
+      pairRack: pairRackPrototype,
+      pairDocked,
+      compatibilityReport: equipmentCompatibilityReport,
+      amrRobot: activeAmrRobot,
+      amrPairedRack: amrPairedRackModel,
+      amrCompatibilityReport,
+      amrShowPairedRack,
+      amrAnimationDemo,
+      amrAnimationPlaying,
+      amrManualLiftFraction,
+      amrStatusMode,
+      inductionStation: activeInductionStation,
+      inductionSequencePhase,
+      inductionSequencePlaying,
+      inductionShowBufferRacks,
+      inductionShowSeparationZone,
+      outboundStation: activeOutboundStation,
+      outboundSequencePhase,
+      outboundSequencePlaying,
+      outboundShowSeparationZone,
+      chargingMaintModel: activeChargingMaintModel,
+      chargingDemoPhase,
+      chargingDemoPlaying,
+      chargingShowSpareRobots,
+      chargingShowHighwayZone,
+    }),
+    [
+      inspectionSubMode,
+      activeEquipment,
+      activeRackModel,
+      isRackInspectionMode,
+      showLoadedInventory,
+      showRackDimensions,
+      showBarcodeCellPad,
+      rackGridValidation,
+      equipmentLodPreview,
+      equipmentRotationDeg,
+      showEqFootprint,
+      showEqTurning,
+      showEqDocking,
+      showEqCellGrid,
+      pairTestActive,
+      pairRobotPrototype,
+      pairRackPrototype,
+      pairDocked,
+      equipmentCompatibilityReport,
+      activeAmrRobot,
+      amrPairedRackModel,
+      amrCompatibilityReport,
+      amrShowPairedRack,
+      amrAnimationDemo,
+      amrAnimationPlaying,
+      amrManualLiftFraction,
+      amrStatusMode,
+      activeInductionStation,
+      inductionSequencePhase,
+      inductionSequencePlaying,
+      inductionShowBufferRacks,
+      inductionShowSeparationZone,
+      activeOutboundStation,
+      outboundSequencePhase,
+      outboundSequencePlaying,
+      outboundShowSeparationZone,
+      activeChargingMaintModel,
+      chargingDemoPhase,
+      chargingDemoPlaying,
+      chargingShowSpareRobots,
+      chargingShowHighwayZone,
+    ],
+  );
+
   const floorFields = useMemo(
     () => [groundField, l01Field, l02Field] as const,
     [groundField, l01Field, l02Field],
   );
+
+  const facilityDeployment = useMemo(
+    () => buildFacilityDeployment(model, framework, floorFields, deploymentConfig),
+    [model, framework, floorFields, deploymentConfig],
+  );
+  const structuralRegister = useMemo(
+    () => buildStructuralValidationRegister(model, framework, facilityDeployment),
+    [model, framework, facilityDeployment],
+  );
+  const zoningAnalysis = useMemo(
+    () => analyzeMasterFacilityZoning(zoningConfig, floorFields),
+    [zoningConfig, floorFields],
+  );
+
+  const persistPresets = useCallback((next: SavedZoningPreset[]) => {
+    setSavedZoningPresets(next);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(ZONING_PRESETS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota / sandbox restriction errors
+      }
+    }
+  }, []);
+
+  const handleSaveZoningPreset = useCallback(
+    (name: string) => {
+      const entry: SavedZoningPreset = {
+        id: `preset-${Date.now().toString(36)}`,
+        name,
+        savedAtIso: new Date().toISOString(),
+        config: zoningConfig,
+      };
+      persistPresets([entry, ...savedZoningPresets].slice(0, 12));
+    },
+    [zoningConfig, savedZoningPresets, persistPresets],
+  );
+
+  const handleRestoreZoningPreset = useCallback(
+    (presetId: string) => {
+      const found = savedZoningPresets.find((p) => p.id === presetId);
+      if (found) {
+        setZoningConfig(found.config);
+        setSelectedZoneId(null);
+      }
+    },
+    [savedZoningPresets],
+  );
+
+  const handleDeleteZoningPreset = useCallback(
+    (presetId: string) => {
+      persistPresets(savedZoningPresets.filter((p) => p.id !== presetId));
+    },
+    [savedZoningPresets, persistPresets],
+  );
+
+  const handleUpdateFloorDeployment = useCallback(
+    (floorId: FloorLevelId, patch: Partial<FloorDeploymentParams>) => {
+      setDeploymentConfig((prev) => ({
+        ...prev,
+        floors: {
+          ...prev.floors,
+          [floorId]: { ...prev.floors[floorId], ...patch },
+        },
+      }));
+    },
+    [],
+  );
+
+  const handleFocusPilotBay = useCallback((floorId: FloorLevelId, moduleId: string) => {
+    setSelectedFloor(floorId);
+    setSectionSelection({ mode: 'bay', selectedSections: [], selectedBayId: moduleId });
+    setViewPreset('isometric');
+    setFitCounter((c) => c + 1);
+  }, []);
 
   const handleChangeLayoutMode = useCallback((layoutMode: NavigationLayoutMode) => {
     setConfig((prev) => ({
@@ -239,7 +642,7 @@ export function App() {
 
   const handleSelectViewPreset = useCallback((preset: ViewPreset) => {
     setViewPreset(preset);
-    if (preset === 'perspective' || preset === 'walkthrough') {
+    if (preset === 'perspective' || preset === 'walkthrough' || preset === 'equipment') {
       setProjectionMode('perspective');
     } else if (
       preset === 'isometric' ||
@@ -545,6 +948,49 @@ export function App() {
     setFitCounter((c) => c + 1);
   }, []);
 
+  const handleSelectZone = useCallback((zoneId: string, floorId: FloorLevelId) => {
+    setSelectedZoneId(zoneId);
+    setLayoutFloorId(floorId);
+  }, []);
+
+  const togglePanelPin = useCallback(
+    (panel: 'explorer' | 'inspector' | 'equipmentLibrary' | 'framing' | 'modules' | 'config') => {
+      setPinnedPanels((prev) => ({ ...prev, [panel]: !prev[panel] }));
+    },
+    [],
+  );
+
+  const openSecondaryTool = useCallback((tool: 'framing' | 'modules' | 'config') => {
+    if (tool === 'framing') {
+      setFramingOpen((prev) => {
+        const next = !prev;
+        if (next) {
+          setModulesOpen((m) => (pinnedPanels.modules ? m : false));
+          setConfigOpen((c) => (pinnedPanels.config ? c : false));
+        }
+        return next;
+      });
+    } else if (tool === 'modules') {
+      setModulesOpen((prev) => {
+        const next = !prev;
+        if (next) {
+          setFramingOpen((f) => (pinnedPanels.framing ? f : false));
+          setConfigOpen((c) => (pinnedPanels.config ? c : false));
+        }
+        return next;
+      });
+    } else {
+      setConfigOpen((prev) => {
+        const next = !prev;
+        if (next) {
+          setFramingOpen((f) => (pinnedPanels.framing ? f : false));
+          setModulesOpen((m) => (pinnedPanels.modules ? m : false));
+        }
+        return next;
+      });
+    }
+  }, [pinnedPanels.config, pinnedPanels.framing, pinnedPanels.modules]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -559,29 +1005,48 @@ export function App() {
       }
 
       if (e.key === 'Escape') {
+        if (fullscreenViewport) {
+          setFullscreenViewport(false);
+          return;
+        }
         setSelectedColumnId(null);
         setSelectedNodeId(null);
         setSelectedMemberId(null);
+        if (!pinnedPanels.explorer) setExplorerOpen(false);
+        if (!pinnedPanels.framing) setFramingOpen(false);
+        if (!pinnedPanels.modules) setModulesOpen(false);
+        if (!pinnedPanels.config) setConfigOpen(false);
+        if (!pinnedPanels.inspector) setRightSidebarOpen(false);
         if (viewPreset === 'walkthrough') {
           handleSelectViewPreset('isometric');
         }
       } else if (viewPreset !== 'walkthrough') {
-        if (e.key === '1') handleSelectViewPreset('isometric');
+        if (e.key === 'f' || e.key === 'F') {
+          e.preventDefault();
+          setFullscreenViewport((prev) => !prev);
+        } else if (e.key === '1') handleSelectViewPreset('isometric');
         else if (e.key === '2') handleSelectViewPreset('top');
         else if (e.key === '3') handleSelectViewPreset('front');
         else if (e.key === '4') handleSelectViewPreset('side');
         else if (e.key === '5') handleSelectViewPreset('perspective');
         else if (e.key === '6') handleSelectViewPreset('walkthrough');
         else if (e.key === '7') handleSelectViewPreset('exploded');
+        else if (e.key === '8') {
+          setEquipmentLibOpen(true);
+          handleSelectViewPreset('equipment');
+        }
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleSelectViewPreset, viewPreset]);
+  }, [fullscreenViewport, handleSelectViewPreset, pinnedPanels, viewPreset]);
+
+  const inspectorSideOffsetPx =
+    rightSidebarOpen && !rightSidebarCollapsed ? rightSidebarWidthPx + 20 : 10;
 
   return (
-    <main className="app-shell">
+    <main className={`app-shell ${fullscreenViewport ? 'is-fullscreen' : ''}`}>
       <div className="viewport-canvas-wrap">
         <TridentScene
           model={model}
@@ -595,6 +1060,13 @@ export function App() {
           slabControls={slabControls}
           visibility={visibility}
           graphics={graphics}
+          equipmentViewer={equipmentViewerState}
+          facilityDeployment={facilityDeployment}
+          zoningConfig={zoningConfig}
+          selectedZoneId={selectedZoneId}
+          showZoneBoundaries={showZoneBoundaries}
+          showZoneNames={showZoneNames}
+          onSelectZone={handleSelectZone}
           lastRebuildMs={lastRebuildMs}
           workerEnabled={workerEnabled}
           telemetryLiveRef={telemetryLiveRef}
@@ -611,49 +1083,407 @@ export function App() {
         />
       </div>
 
-      <HeaderOverlay
-        model={model}
-        framework={framework}
-        explorerSelection={explorerSelection}
-      />
-
-      {explorerOpen && (
-        <div className="left-stack">
-          <FloorSectionExplorerPanel
-            structuralModel={model}
-            groundField={groundField}
-            sections={inspectionSections}
+      {fullscreenViewport ? (
+        <button
+          type="button"
+          className="bim-panel cad-fullscreen-exit"
+          onClick={() => setFullscreenViewport(false)}
+          title="Restore CAD workspace chrome (Esc or F)"
+        >
+          Exit Fullscreen (Esc)
+        </button>
+      ) : (
+        <>
+          <ViewportToolbar
+            projectBar={<HeaderOverlay model={model} framework={framework} />}
+            viewPreset={viewPreset}
             selectedFloor={selectedFloor}
-            sectionSelection={sectionSelection}
-            explorerSelection={explorerSelection}
-            clipping={clipping}
-            slabControls={slabControls}
-            isExplodedDetail={viewPreset === 'exploded'}
+            framingMode={config.framework.framingMode}
+            navigationLayoutMode={config.navigation.layoutMode}
+            deploymentScope={deploymentConfig.scope}
+            showLoadedRacks={deploymentConfig.showLoadedRacks}
+            visibility={visibility}
+            slabOpacity={slabControls.slabOpacity}
+            showZoneBoundaries={showZoneBoundaries}
+            showZoneNames={showZoneNames}
+            legendOpen={legendOpen}
+            fullscreenViewport={fullscreenViewport}
+            explorerOpen={explorerOpen}
+            explorerPinned={pinnedPanels.explorer}
+            inspectorOpen={rightSidebarOpen && !rightSidebarCollapsed}
+            inspectorPinned={pinnedPanels.inspector}
+            framingOpen={framingOpen}
+            modulesOpen={modulesOpen}
+            configOpen={configOpen}
+            layoutEditorOpen={layoutEditorOpen}
+            onSelectViewPreset={(preset) => {
+              if (preset === 'equipment') {
+                setEquipmentLibOpen(true);
+              }
+              handleSelectViewPreset(preset);
+            }}
             onSelectFloor={handleSelectFloor}
-            onUpdateSectionSelection={setSectionSelection}
-            onUpdateClipping={setClipping}
-            onUpdateSlabControls={setSlabControls}
             onFitSection={handleFitSection}
-            onOpenExplodedDetail={() => handleSelectViewPreset('exploded')}
-            onClose={() => setExplorerOpen(false)}
+            onResetView={handleResetView}
+            onChangeFramingMode={handleChangeFramingMode}
+            onChangeNavigationLayoutMode={handleChangeLayoutMode}
+            onChangeDeploymentScope={(scope) =>
+              setDeploymentConfig((prev) => ({ ...prev, scope }))
+            }
+            onToggleLoadedRacks={() =>
+              setDeploymentConfig((prev) => ({
+                ...prev,
+                showLoadedRacks: !prev.showLoadedRacks,
+              }))
+            }
+            onToggleVisibility={handleToggleVisibility}
+            onChangeSlabOpacity={(opacity) =>
+              setSlabControls((prev) => ({ ...prev, slabOpacity: opacity }))
+            }
+            onToggleZoneBoundaries={() => setShowZoneBoundaries((v) => !v)}
+            onToggleZoneNames={() => setShowZoneNames((v) => !v)}
+            onToggleLegend={() => setLegendOpen((prev) => !prev)}
+            onToggleFullscreen={() => setFullscreenViewport((prev) => !prev)}
+            onToggleExplorer={() => setExplorerOpen((prev) => !prev)}
+            onToggleFraming={() => openSecondaryTool('framing')}
+            onToggleModules={() => openSecondaryTool('modules')}
+            onToggleConfig={() => openSecondaryTool('config')}
+            onTogglePerf={() => {
+              if (
+                rightSidebarOpen &&
+                !rightSidebarCollapsed &&
+                rightSidebarTab === 'performance'
+              ) {
+                setRightSidebarOpen(false);
+              } else {
+                setRightSidebarOpen(true);
+                setRightSidebarCollapsed(false);
+                setRightSidebarTab('performance');
+              }
+            }}
+            onToggleEquipMgr={() => {
+              if (
+                rightSidebarOpen &&
+                !rightSidebarCollapsed &&
+                rightSidebarTab === 'equipment'
+              ) {
+                setRightSidebarOpen(false);
+              } else {
+                setRightSidebarOpen(true);
+                setRightSidebarCollapsed(false);
+                setRightSidebarTab('equipment');
+              }
+            }}
+            onOpenEngineeringTab={() => {
+              setRightSidebarOpen(true);
+              setRightSidebarCollapsed(false);
+              setRightSidebarTab('engineering');
+            }}
+            onToggleInspector={() => {
+              if (rightSidebarOpen && !rightSidebarCollapsed) {
+                setRightSidebarOpen(false);
+              } else {
+                setRightSidebarOpen(true);
+                setRightSidebarCollapsed(false);
+              }
+            }}
+            onToggleLayoutEditor={() => setLayoutEditorOpen((prev) => !prev)}
           />
-        </div>
+
+          {viewPreset === 'equipment' ? (
+            <PanelFlyout
+              open={equipmentLibOpen}
+              side="left"
+              eyebrow="STAGE 04 · EQUIPMENT LAB"
+              title="Parametric Equipment Viewer"
+              ariaLabel="Equipment & Station Inspection Library"
+              widthPx={356}
+              pinned={pinnedPanels.equipmentLibrary}
+              onTogglePin={() => togglePanelPin('equipmentLibrary')}
+              onClose={() => setEquipmentLibOpen(false)}
+            >
+              <EquipmentLibraryPanel
+                embedded={true}
+            subMode={inspectionSubMode}
+            chargingMaintKey={chargingMaintKey}
+            chargingMaintModel={activeChargingMaintModel}
+            chargingDemoPhase={chargingDemoPhase}
+            chargingDemoPlaying={chargingDemoPlaying}
+            chargingShowSpareRobots={chargingShowSpareRobots}
+            chargingShowHighwayZone={chargingShowHighwayZone}
+            outboundKey={outboundKey}
+            outboundStation={activeOutboundStation}
+            outboundSequencePhase={outboundSequencePhase}
+            outboundSequencePlaying={outboundSequencePlaying}
+            outboundShowSeparationZone={outboundShowSeparationZone}
+            inductionKey={inductionKey}
+            inductionStation={activeInductionStation}
+            inductionSequencePhase={inductionSequencePhase}
+            inductionSequencePlaying={inductionSequencePlaying}
+            inductionShowBufferRacks={inductionShowBufferRacks}
+            inductionShowSeparationZone={inductionShowSeparationZone}
+            amrModelKey={amrModelKey}
+            amrRobot={activeAmrRobot}
+            amrPairedRackFamily={amrPairedRackFamily}
+            amrPairedRack={amrPairedRackModel}
+            amrCompatibilityReport={amrCompatibilityReport}
+            amrShowPairedRack={amrShowPairedRack}
+            amrAnimationDemo={amrAnimationDemo}
+            amrAnimationPlaying={amrAnimationPlaying}
+            amrManualLiftFraction={amrManualLiftFraction}
+            amrStatusMode={amrStatusMode}
+            rackFamily={rackFamily}
+            rackModel={activeRackModel}
+            isRackInspectionMode={isRackInspectionMode}
+            showLoadedInventory={showLoadedInventory}
+            showDimensions={showRackDimensions}
+            showBarcodeCellPad={showBarcodeCellPad}
+            gridValidation={rackGridValidation}
+            selectedId={selectedEquipmentId}
+            equipment={activeEquipment}
+            lodPreview={equipmentLodPreview}
+            rotationDeg={equipmentRotationDeg}
+            showFootprint={showEqFootprint}
+            showTurningEnvelope={showEqTurning}
+            showDockingInterfaces={showEqDocking}
+            showCellGrid={showEqCellGrid}
+            pairTestActive={pairTestActive}
+            pairRobotId={pairRobotId}
+            pairRackId={pairRackId}
+            pairDocked={pairDocked}
+            compatibilityReport={equipmentCompatibilityReport}
+            onSelectChargingMaintKey={(key) => {
+              setChargingMaintKey(key);
+              setInspectionSubMode('charging_maint');
+              setIsRackInspectionMode(false);
+            }}
+            onUpdateChargingMaintParams={(key, params) =>
+              setChargingMaintParamOverrides((prev) => ({
+                ...prev,
+                [key]: { ...prev[key], ...params },
+              }))
+            }
+            onResetChargingMaintParams={(key) =>
+              setChargingMaintParamOverrides((prev) => {
+                const next = { ...prev };
+                delete next[key];
+                return next;
+              })
+            }
+            onChangeChargingDemoPhase={(phase) => {
+              setChargingDemoPhase(phase);
+              setChargingDemoPlaying(phase !== 'static');
+            }}
+            onToggleChargingDemoPlaying={() => setChargingDemoPlaying((v) => !v)}
+            onToggleChargingSpareRobots={() => setChargingShowSpareRobots((v) => !v)}
+            onToggleChargingHighwayZone={() => setChargingShowHighwayZone((v) => !v)}
+            onSelectOutboundKey={(key) => {
+              setOutboundKey(key);
+              setInspectionSubMode('outbound');
+              setIsRackInspectionMode(false);
+            }}
+            onUpdateOutboundParams={(key, params) =>
+              setOutboundParamOverrides((prev) => ({
+                ...prev,
+                [key]: { ...prev[key], ...params },
+              }))
+            }
+            onResetOutboundParams={(key) =>
+              setOutboundParamOverrides((prev) => {
+                const next = { ...prev };
+                delete next[key];
+                return next;
+              })
+            }
+            onChangeOutboundSequencePhase={(phase) => {
+              setOutboundSequencePhase(phase);
+              setOutboundSequencePlaying(phase !== 'static');
+            }}
+            onToggleOutboundSequencePlaying={() => setOutboundSequencePlaying((v) => !v)}
+            onToggleOutboundSeparationZone={() => setOutboundShowSeparationZone((v) => !v)}
+            onSelectInductionKey={(key) => {
+              setInductionKey(key);
+              setInspectionSubMode('induction');
+              setIsRackInspectionMode(false);
+            }}
+            onUpdateInductionParams={(key, params) =>
+              setInductionParamOverrides((prev) => ({
+                ...prev,
+                [key]: { ...prev[key], ...params },
+              }))
+            }
+            onResetInductionParams={(key) =>
+              setInductionParamOverrides((prev) => {
+                const next = { ...prev };
+                delete next[key];
+                return next;
+              })
+            }
+            onChangeInductionSequencePhase={(phase) => {
+              setInductionSequencePhase(phase);
+              setInductionSequencePlaying(phase !== 'static');
+            }}
+            onToggleInductionSequencePlaying={() => setInductionSequencePlaying((v) => !v)}
+            onToggleInductionBufferRacks={() => setInductionShowBufferRacks((v) => !v)}
+            onToggleInductionSeparationZone={() => setInductionShowSeparationZone((v) => !v)}
+            onSelectAmrModel={(key) => {
+              setAmrModelKey(key);
+              setInspectionSubMode('robots');
+              setIsRackInspectionMode(false);
+              setAmrPairedRackFamily(key === 'heavy_pallet_amr' ? 'mpu' : 'mcu');
+            }}
+            onUpdateAmrParams={(key, params) =>
+              setAmrParamOverrides((prev) => ({
+                ...prev,
+                [key]: { ...prev[key], ...params },
+              }))
+            }
+            onResetAmrParams={(key) =>
+              setAmrParamOverrides((prev) => {
+                const next = { ...prev };
+                delete next[key];
+                return next;
+              })
+            }
+            onChangeAmrPairedRackFamily={setAmrPairedRackFamily}
+            onToggleAmrPairedRack={() => setAmrShowPairedRack((v) => !v)}
+            onChangeAmrAnimationDemo={(demo) => {
+              setAmrAnimationDemo(demo);
+              setAmrAnimationPlaying(demo !== 'static');
+              if (demo === 'rack_pickup' || demo === 'rack_lower') {
+                setAmrShowPairedRack(true);
+              }
+              if (demo === 'wheel_spin' || demo === 'robot_rotate') {
+                setAmrStatusMode('traveling');
+              } else if (demo === 'lift_cycle' || demo === 'rack_pickup' || demo === 'rack_lower') {
+                setAmrStatusMode('lifting');
+              } else if (demo === 'static') {
+                setAmrStatusMode('idle');
+              }
+            }}
+            onToggleAmrAnimationPlaying={() => setAmrAnimationPlaying((v) => !v)}
+            onChangeAmrManualLift={(fraction) => {
+              setAmrAnimationDemo('static');
+              setAmrAnimationPlaying(false);
+              setAmrManualLiftFraction(fraction);
+            }}
+            onChangeAmrStatusMode={setAmrStatusMode}
+            onSelectRackFamily={(fam) => {
+              setRackFamily(fam);
+              setInspectionSubMode('racks');
+              setIsRackInspectionMode(true);
+              setPairTestActive(false);
+            }}
+            onUpdateRackParams={(fam, params) =>
+              setRackParamOverrides((prev) => ({
+                ...prev,
+                [fam]: { ...prev[fam], ...params },
+              }))
+            }
+            onResetRackParams={(fam) =>
+              setRackParamOverrides((prev) => {
+                const next = { ...prev };
+                delete next[fam];
+                return next;
+              })
+            }
+            onToggleLoadedInventory={setShowLoadedInventory}
+            onToggleDimensions={() => setShowRackDimensions((v) => !v)}
+            onToggleBarcodeCellPad={() => setShowBarcodeCellPad((v) => !v)}
+            onSelectEquipment={(id) => {
+              setSelectedEquipmentId(id);
+              setInspectionSubMode('other');
+              setIsRackInspectionMode(false);
+              setPairTestActive(false);
+            }}
+            onUpdateDimensions={(id, dims) =>
+              setEquipmentDimOverrides((prev) => ({
+                ...prev,
+                [id]: { ...prev[id], ...dims },
+              }))
+            }
+            onResetDimensions={(id) =>
+              setEquipmentDimOverrides((prev) => {
+                const next = { ...prev };
+                delete next[id];
+                return next;
+              })
+            }
+            onChangeLodPreview={setEquipmentLodPreview}
+            onChangeRotationDeg={setEquipmentRotationDeg}
+            onToggleFootprint={() => setShowEqFootprint((v) => !v)}
+            onToggleTurningEnvelope={() => setShowEqTurning((v) => !v)}
+            onToggleDockingInterfaces={() => setShowEqDocking((v) => !v)}
+            onToggleCellGrid={() => setShowEqCellGrid((v) => !v)}
+            onTogglePairTest={() => setPairTestActive((v) => !v)}
+            onChangePairRobot={setPairRobotId}
+            onChangePairRack={setPairRackId}
+            onTogglePairDocked={() => setPairDocked((v) => !v)}
+            onCloseToFacility={() => handleSelectViewPreset('isometric')}
+          />
+        </PanelFlyout>
+      ) : (
+        <FloorSectionExplorerPanel
+          open={explorerOpen}
+          pinned={pinnedPanels.explorer}
+          onTogglePin={() => togglePanelPin('explorer')}
+          structuralModel={model}
+          groundField={groundField}
+          sections={inspectionSections}
+          selectedFloor={selectedFloor}
+          sectionSelection={sectionSelection}
+          explorerSelection={explorerSelection}
+          clipping={clipping}
+          slabControls={slabControls}
+          isExplodedDetail={viewPreset === 'exploded'}
+          onSelectFloor={handleSelectFloor}
+          onUpdateSectionSelection={setSectionSelection}
+          onUpdateClipping={setClipping}
+          onUpdateSlabControls={setSlabControls}
+          onFitSection={handleFitSection}
+          onOpenExplodedDetail={() => handleSelectViewPreset('exploded')}
+          onClose={() => setExplorerOpen(false)}
+        />
       )}
 
-      <div className="right-stack">
-        {perfOpen && (
-          <PerformanceMonitorPanel
-            telemetry={telemetry}
-            graphics={graphics}
-            onChangeGraphics={setGraphics}
-            benchmarkResults={benchmarkResults}
-            benchmarkRunning={benchmarkRunning}
-            benchmarkProgressLabel={benchmarkProgressLabel}
-            onRunBenchmark={handleRunBenchmark}
-            onClose={() => setPerfOpen(false)}
-          />
-        )}
+      <RightInspectorSidebar
+        open={rightSidebarOpen}
+        collapsed={rightSidebarCollapsed}
+        pinned={pinnedPanels.inspector}
+        activeTab={rightSidebarTab}
+        widthPx={rightSidebarWidthPx}
+        onChangeTab={setRightSidebarTab}
+        onChangeWidthPx={setRightSidebarWidthPx}
+        onToggleCollapsed={() => setRightSidebarCollapsed((prev) => !prev)}
+        onTogglePin={() => togglePanelPin('inspector')}
+        onClose={() => setRightSidebarOpen(false)}
+        deployment={facilityDeployment}
+        structuralRegister={structuralRegister}
+        zoningAnalysis={zoningAnalysis}
+        onOpenLayoutEditor={() => setLayoutEditorOpen(true)}
+        onChangeScope={(scope) => setDeploymentConfig((prev) => ({ ...prev, scope }))}
+        onToggleLoadedRacks={() =>
+          setDeploymentConfig((prev) => ({
+            ...prev,
+            showLoadedRacks: !prev.showLoadedRacks,
+          }))
+        }
+        onUpdateFloorParams={handleUpdateFloorDeployment}
+        onResetDeployment={() => setDeploymentConfig(DEFAULT_FACILITY_DEPLOYMENT_CONFIG)}
+        onFocusPilotBay={handleFocusPilotBay}
+        telemetry={telemetry}
+        graphics={graphics}
+        onChangeGraphics={setGraphics}
+        benchmarkResults={benchmarkResults}
+        benchmarkRunning={benchmarkRunning}
+        benchmarkProgressLabel={benchmarkProgressLabel}
+        onRunBenchmark={handleRunBenchmark}
+      />
 
+      <div
+        className="secondary-right-stack"
+        style={{ right: `${inspectorSideOffsetPx}px` }}
+      >
         {activeSelectedColumn && (
           <ColumnInspector
             column={activeSelectedColumn}
@@ -700,73 +1530,139 @@ export function App() {
             onClose={() => setSelectedNodeId(null)}
           />
         )}
-
-        {framingOpen && (
-          <FramingComparisonPanel
-            framework={framework}
-            slabControls={slabControls}
-            isExplodedView={viewPreset === 'exploded'}
-            onChangeFramingMode={handleChangeFramingMode}
-            onUpdateSlabControls={setSlabControls}
-            onOpenExplodedView={() => handleSelectViewPreset('exploded')}
-            onClose={() => setFramingOpen(false)}
-          />
-        )}
-
-        {modulesOpen && (
-          <ModuleManagerPanel
-            field={groundField}
-            layoutMode={config.navigation.layoutMode}
-            comparison={navigationComparison}
-            selectedModuleId={selectedModuleId}
-            onChangeLayoutMode={handleChangeLayoutMode}
-            onSelectModule={setSelectedModuleId}
-            onAssignModuleOperation={handleAssignModuleOperation}
-            onFocusModule={handleFocusModule}
-            onResetAllModules={() => setModuleAssignments({})}
-            onClose={() => setModulesOpen(false)}
-          />
-        )}
-
-        {configOpen && (
-          <ConfigPanel
-            config={config}
-            model={model}
-            field={groundField}
-            onUpdateConfig={setConfig}
-            onResetDefaults={handleResetDefaults}
-            onLookupId={handleLookupId}
-            onClose={() => setConfigOpen(false)}
-          />
-        )}
       </div>
 
-      <AxisLegend viewPreset={viewPreset} />
+      <PanelFlyout
+        open={framingOpen}
+        side="right"
+        offsetPx={inspectorSideOffsetPx}
+        widthPx={334}
+        eyebrow="COMPOSITE FLOORS & FRAMING"
+        title="Slabs, Framing & Cutaway"
+        ariaLabel="Slabs, Framing & Cutaway"
+        pinned={pinnedPanels.framing}
+        onTogglePin={() => togglePanelPin('framing')}
+        onClose={() => setFramingOpen(false)}
+      >
+        <FramingComparisonPanel
+          embedded={true}
+          framework={framework}
+          slabControls={slabControls}
+          isExplodedView={viewPreset === 'exploded'}
+          onChangeFramingMode={handleChangeFramingMode}
+          onUpdateSlabControls={setSlabControls}
+          onOpenExplodedView={() => handleSelectViewPreset('exploded')}
+          onClose={() => setFramingOpen(false)}
+        />
+      </PanelFlyout>
 
-      <ViewportToolbar
+      <PanelFlyout
+        open={modulesOpen}
+        side="right"
+        offsetPx={inspectorSideOffsetPx}
+        widthPx={336}
+        eyebrow="MODULAR AUTOMATION FIELD · STAGE 02.4"
+        title={`${groundField.modules.length}-Bay Single-Lane Assignment`}
+        ariaLabel="Module Field Assignment"
+        pinned={pinnedPanels.modules}
+        onTogglePin={() => togglePanelPin('modules')}
+        onClose={() => setModulesOpen(false)}
+      >
+        <ModuleManagerPanel
+          embedded={true}
+          field={groundField}
+          layoutMode={config.navigation.layoutMode}
+          comparison={navigationComparison}
+          selectedModuleId={selectedModuleId}
+          onChangeLayoutMode={handleChangeLayoutMode}
+          onSelectModule={setSelectedModuleId}
+          onAssignModuleOperation={handleAssignModuleOperation}
+          onFocusModule={handleFocusModule}
+          onResetAllModules={() => setModuleAssignments({})}
+          onClose={() => setModulesOpen(false)}
+        />
+      </PanelFlyout>
+
+      <PanelFlyout
+        open={configOpen}
+        side="right"
+        offsetPx={inspectorSideOffsetPx}
+        widthPx={336}
+        eyebrow="CENTRALIZED CONFIGURATION"
+        title="Structure, Nav & L01 Framework"
+        ariaLabel="Parametric Configuration"
+        pinned={pinnedPanels.config}
+        onTogglePin={() => togglePanelPin('config')}
+        onClose={() => setConfigOpen(false)}
+      >
+        <ConfigPanel
+          embedded={true}
+          config={config}
+          model={model}
+          field={groundField}
+          onUpdateConfig={setConfig}
+          onResetDefaults={handleResetDefaults}
+          onLookupId={handleLookupId}
+          onClose={() => setConfigOpen(false)}
+        />
+      </PanelFlyout>
+
+      {legendOpen && <AxisLegend viewPreset={viewPreset} />}
+
+      <WorkspaceStatusBar
+        framework={framework}
+        explorerSelection={explorerSelection}
         viewPreset={viewPreset}
-        framingMode={config.framework.framingMode}
-        visibility={visibility}
-        slabOpacity={slabControls.slabOpacity}
-        explorerOpen={explorerOpen}
-        framingOpen={framingOpen}
-        modulesOpen={modulesOpen}
-        configOpen={configOpen}
-        perfOpen={perfOpen}
-        onSelectViewPreset={handleSelectViewPreset}
-        onFitSection={handleFitSection}
-        onResetView={handleResetView}
-        onChangeFramingMode={handleChangeFramingMode}
-        onToggleVisibility={handleToggleVisibility}
-        onChangeSlabOpacity={(opacity) =>
-          setSlabControls((prev) => ({ ...prev, slabOpacity: opacity }))
-        }
-        onToggleExplorer={() => setExplorerOpen((prev) => !prev)}
-        onToggleFraming={() => setFramingOpen((prev) => !prev)}
-        onToggleModules={() => setModulesOpen((prev) => !prev)}
-        onToggleConfig={() => setConfigOpen((prev) => !prev)}
-        onTogglePerf={() => setPerfOpen((prev) => !prev)}
+        projectionMode={projectionMode}
+        deployment={facilityDeployment}
+        zoningAnalysis={zoningAnalysis}
+        telemetry={telemetry}
+        inspectorOpen={rightSidebarOpen && !rightSidebarCollapsed}
+        onOpenPerformanceTab={() => {
+          setRightSidebarOpen(true);
+          setRightSidebarCollapsed(false);
+          setRightSidebarTab('performance');
+        }}
+        onOpenEngineeringTab={() => {
+          setRightSidebarOpen(true);
+          setRightSidebarCollapsed(false);
+          setRightSidebarTab('engineering');
+        }}
       />
+
+      <FacilityLayoutEditor
+        open={layoutEditorOpen}
+        zoningConfig={zoningConfig}
+        zoningAnalysis={zoningAnalysis}
+        activeFloorId={layoutFloorId}
+        selectedZoneId={selectedZoneId}
+        showZoneBoundaries={showZoneBoundaries}
+        showZoneNames={showZoneNames}
+        show3DOverlay={visibility.facilityZones}
+        savedPresets={savedZoningPresets}
+        onChangeFloor={(fid) => {
+          setLayoutFloorId(fid);
+          setSelectedFloor(fid);
+          setSelectedZoneId(null);
+        }}
+        onSelectZone={setSelectedZoneId}
+        onUpdateConfig={setZoningConfig}
+        onResetDefaults={() => {
+          setZoningConfig(createDefaultMasterZoningConfig());
+          setSelectedZoneId(null);
+        }}
+        onToggleBoundaries={() => setShowZoneBoundaries((v) => !v)}
+        onToggleNames={() => setShowZoneNames((v) => !v)}
+        onToggle3DOverlay={() =>
+          setVisibility((prev) => ({ ...prev, facilityZones: !prev.facilityZones }))
+        }
+        onSavePreset={handleSaveZoningPreset}
+        onRestorePreset={handleRestoreZoningPreset}
+        onDeletePreset={handleDeleteZoningPreset}
+        onClose={() => setLayoutEditorOpen(false)}
+      />
+        </>
+      )}
     </main>
   );
 }

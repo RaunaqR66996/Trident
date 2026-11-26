@@ -5,7 +5,8 @@ export type ViewPreset =
   | 'side'
   | 'perspective'
   | 'walkthrough'
-  | 'exploded';
+  | 'exploded'
+  | 'equipment';
 
 export type ProjectionMode = 'orthographic' | 'perspective';
 
@@ -68,4 +69,10 @@ export interface VisibilityState {
   storageBarcodes: boolean;
   travelBarcodes: boolean;
   restrictedLocations: boolean;
+  deployedRacks: boolean;
+  deployedRobots: boolean;
+  deployedStations: boolean;
+  deployedCharging: boolean;
+  facilityZones: boolean;
+  zoneLabels: boolean;
 }

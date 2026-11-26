@@ -1,0 +1,30 @@
+Category,Equipment_Item,Model_Or_Type,L00_Qty,L01_Qty,L02_Qty,Facility_Total,Unit_Footprint_SqFt,Total_Occupied_SqFt,Count_Source_Module,Notes
+Storage_Racks,MPU Pallet Rack,TRD-RACK-MPU-400 (mpu),8007,0,0,8007,16.00,128112,facilityDeploymentEngine.ts / storageRackLibrary.ts,85% fill of 9420 available valid ST slots on L00 (baseline 9740 ST minus 320 station-excluded)
+Storage_Racks,MCU Case Rack,TRD-RACK-MCU-380 (mcu),0,8198,0,8198,14.44,118379,facilityDeploymentEngine.ts / storageRackLibrary.ts,88% fill of 9316 available valid ST slots on L01 (baseline 9708 ST minus 392 excluded)
+Storage_Racks,MSU Each Rack,TRD-RACK-MSU-350 (msu),0,0,8356,8356,12.96,108294,facilityDeploymentEngine.ts / storageRackLibrary.ts,90% fill of 9284 available valid ST slots on L02 (baseline 9708 ST minus 424 excluded)
+Storage_Racks,Total Deployed Storage Racks,All Families Combined,8007,8198,8356,24561,14.45,354785,facilityDeploymentEngine.ts,Runtime total using excludeRects on L01/L02 (vs 24575 in test harness omitting excludeRects)
+Robots_AMR,Heavy-Payload Pallet AMR,TRD-AMR-HPR-4000 (Model A),48,0,0,48,11.78,565,amrRobotLibrary.ts / facilityDeploymentEngine.ts,Operates on L00 TR/HW/BF network nodes (transient travel footprint)
+Robots_AMR,Mobile Rack Transportation AMR,TRD-AMR-RTR-2000 (Model B),0,72,96,168,7.75,1302,amrRobotLibrary.ts / facilityDeploymentEngine.ts,Operates on L01 and L02 TR/HW/BF network nodes (transient travel footprint)
+Robots_AMR,Total Autonomous Mobile Robots,HPR + RTR Fleet,48,72,96,216,8.64,1867,facilityDeploymentEngine.ts,Conceptual fleet allocation; ratio and dispatch simulation deferred
+Induction_Stations,L00 Pallet Induction Station,TRD-IND-L00-PAL-01,4,0,0,4,1078.00,4312,inductionStationLibrary.ts / facilityDeploymentEngine.ts,Allocated to North perimeter bays M02 M08 M04 M06 (44 x 24.5 ft default)
+Induction_Stations,L01 Case Induction Station,TRD-IND-L01-CAS-01,0,6,0,6,1080.00,6480,inductionStationLibrary.ts / facilityDeploymentEngine.ts,Allocated to North perimeter bays M02 M08 M04 M06 M03 M09 (48 x 22.5 ft default)
+Induction_Stations,L02 Each Induction Station,TRD-IND-L02-EACH-01,0,0,6,6,1034.00,6204,inductionStationLibrary.ts / facilityDeploymentEngine.ts,Allocated to North perimeter bays M02 M08 M04 M06 M03 M09 (47 x 22.0 ft default)
+Induction_Stations,Total Induction Stations,All Inbound Levels,4,6,6,16,1062.25,16996,facilityDeploymentEngine.ts,Excludes perimeter primary HW corridors cleanly
+Outbound_Stations,L00 Pallet Outbound Station,TRD-OUT-L00-PAL-01,4,0,0,4,920.00,3680,outboundStationLibrary.ts / facilityDeploymentEngine.ts,Allocated to South perimeter bays M42 M48 M44 M46 (46 x 20.0 ft default)
+Outbound_Stations,L01 Case Picking Station,TRD-OUT-L01-CAS-01,0,6,0,6,912.00,5472,outboundStationLibrary.ts / facilityDeploymentEngine.ts,Includes mixed-pallet build deck; bays M42 M48 M44 M46 M43 M49 (48 x 19.0 ft default)
+Outbound_Stations,L02 Each Picking Station,TRD-OUT-L02-EACH-01,0,0,8,8,888.00,7104,outboundStationLibrary.ts / facilityDeploymentEngine.ts,Includes put-wall PTL + packing interface; bays M42-M49 (48 x 18.5 ft default)
+Outbound_Stations,Total Outbound Stations,All Fulfillment Levels,4,6,8,18,903.11,16256,facilityDeploymentEngine.ts,Dedicated South perimeter zones
+Charging_Infrastructure,Charger Docks (Multi-Zone Bank),TRD-CHG-MULTI-ZONE,8,12,12,32,222.06,7106,chargingMaintenanceLibrary.ts / facilityDeploymentEngine.ts,Distributed into 2 corner charging zones per floor (M10 NE and M41 SW)
+Maintenance_Infrastructure,Maintenance & Offline Parking Bays,TRD-MNT-BAY-01 / OFF-PARK-01,2,2,2,6,745.00,4470,chargingMaintenanceLibrary.ts / facilityDeploymentEngine.ts,Allocated to NW bay M01 and SE bay M50 per floor
+Navigation_Grid,Storage Rack Barcodes (ST),5x5 ft Storage Cells,9740,9708,9708,29156,25.00,728900,automationField.ts (tridentCompute.worker.ts),Baseline before Stage 04.6 station/shaft deduction
+Navigation_Grid,Buffer Barcodes (BF),5x5 ft Staging Buffers,400,400,400,1200,25.00,30000,automationField.ts,Interior corner transition buffers
+Navigation_Grid,Travel Corridors (TR),Single-Lane Travel Nodes,7710,7678,7678,23066,25.00,576650,automationField.ts,Single-lane optimized centerlines (zero duplicate parallel lanes)
+Navigation_Grid,Primary Highways (HW),Module Boundary Highways,1950,1950,1950,5850,25.00,146250,automationField.ts,Continuous across 85/85 module seams per floor
+Navigation_Grid,Restricted Exclusions (RS),Pillar + Shaft Exclusions,200,264,264,728,25.00,18200,automationField.ts,L00 omits 64 shaft RS nodes due to worker build ordering defect
+Structural_Components,Structural Columns (6x11 Grid),3.0x3.0x72 ft Column Mesh,66,66,66,198,9.00,1782,structuralModel.ts,66 physical full-height columns intersecting all 3 floor elevations
+Structural_Components,Structural Bays (100x100 ft),Bay Grid (M01-M50),50,50,50,150,10000.00,1500000,structuralModel.ts,10 x 5 grid covering 1000 x 500 ft footprint
+Structural_Components,Primary Girders (Deep Steel Mode),6.0 ft Deep x 2.0 ft Wide,0,115,115,230,200.00,0,structuralFramework.ts,Elevated framing (L01 and L02; replaced by 230 trusses in truss mode)
+Structural_Components,Secondary Beams (20 ft Spacing),3.0 ft Deep x 1.2 ft Wide,0,212,212,424,120.00,0,structuralFramework.ts,Includes header beams around 4 shaft openings per elevated floor
+Structural_Components,Column-to-Beam Connections,Conceptual Steel Collars,0,66,66,132,0.00,0,structuralFramework.ts,Conceptual node collar geometry at elevated levels
+Structural_Components,Concrete Slabs,SOG (1.0 ft) + Composite (0.75 ft + 0.25 ft deck),1,1,1,3,500000.00,1500000,structuralFramework.ts,Unvalidated structural thickness (preliminary visualization assumptions)
+Structural_Components,Vertical Transfer Shaft Openings,20x20 ft Reserved Cutouts (M13/M18/M33/M38),0,4,4,8,400.00,3200,structuralFramework.ts,Empty slab cutouts with header beams; zero elevator/conveyor machinery modeled

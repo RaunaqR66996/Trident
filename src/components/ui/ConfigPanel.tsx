@@ -11,6 +11,7 @@ interface ConfigPanelProps {
   config: TridentStructuralConfig;
   model: StructuralModelData;
   field: AutomationFieldData;
+  embedded?: boolean;
   onUpdateConfig: (updater: (prev: TridentStructuralConfig) => TridentStructuralConfig) => void;
   onResetDefaults: () => void;
   onLookupId: (id: string) => boolean;
@@ -21,6 +22,7 @@ export function ConfigPanel({
   config,
   model,
   field,
+  embedded = false,
   onUpdateConfig,
   onResetDefaults,
   onLookupId,
@@ -43,18 +45,8 @@ export function ConfigPanel({
     }
   };
 
-  return (
-    <aside className="bim-panel config-drawer" aria-label="Parametric Configuration">
-      <div className="panel-header">
-        <div>
-          <span className="eyebrow">CENTRALIZED CONFIGURATION</span>
-          <h2 className="drawer-title">Structure, Nav &amp; L01 Framework</h2>
-        </div>
-        <button type="button" className="mini-btn" onClick={onClose}>
-          Hide
-        </button>
-      </div>
-
+  const inner = (
+    <>
       <form className="lookup-form" onSubmit={handleLookupSubmit}>
         <label className="field-label" htmlFor="entity-lookup-input">
           Locate Column, Node, or L01 Member ID
@@ -488,6 +480,25 @@ export function ConfigPanel({
           All member sizes are conceptual placeholders — not certified structural engineering specs.
         </span>
       </div>
+    </>
+  );
+
+  if (embedded) {
+    return <div className="rs-tab-pane">{inner}</div>;
+  }
+
+  return (
+    <aside className="bim-panel config-drawer" aria-label="Parametric Configuration">
+      <div className="panel-header">
+        <div>
+          <span className="eyebrow">CENTRALIZED CONFIGURATION</span>
+          <h2 className="drawer-title">Structure, Nav &amp; L01 Framework</h2>
+        </div>
+        <button type="button" className="mini-btn" onClick={onClose}>
+          Hide
+        </button>
+      </div>
+      {inner}
     </aside>
   );
 }

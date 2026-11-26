@@ -13,6 +13,7 @@ interface ModuleManagerPanelProps {
   layoutMode: NavigationLayoutMode;
   comparison: NavigationOptimizationComparison;
   selectedModuleId: string;
+  embedded?: boolean;
   onChangeLayoutMode: (mode: NavigationLayoutMode) => void;
   onSelectModule: (moduleId: string) => void;
   onAssignModuleOperation: (moduleId: string, operation: ModuleOperationType) => void;
@@ -28,6 +29,7 @@ export function ModuleManagerPanel({
   layoutMode,
   comparison,
   selectedModuleId,
+  embedded = false,
   onChangeLayoutMode,
   onSelectModule,
   onAssignModuleOperation,
@@ -39,20 +41,8 @@ export function ModuleManagerPanel({
   const { validation } = field;
   const { beforeTotal, afterTotal, delta } = comparison;
 
-  return (
-    <aside className="bim-panel config-drawer" aria-label="Module Field Assignment">
-      <div className="panel-header">
-        <div>
-          <span className="eyebrow">MODULAR AUTOMATION FIELD · STAGE 02.4</span>
-          <h2 className="drawer-title">
-            {field.modules.length}-Bay Single-Lane Assignment
-          </h2>
-        </div>
-        <button type="button" className="mini-btn" onClick={onClose}>
-          Hide
-        </button>
-      </div>
-
+  const inner = (
+    <>
       <div className="config-section">
         <div className="mode-pill-grid">
           <button
@@ -246,6 +236,27 @@ export function ModuleManagerPanel({
           Reset All Bays to Storage
         </button>
       </div>
+    </>
+  );
+
+  if (embedded) {
+    return <div className="rs-tab-pane">{inner}</div>;
+  }
+
+  return (
+    <aside className="bim-panel config-drawer" aria-label="Module Field Assignment">
+      <div className="panel-header">
+        <div>
+          <span className="eyebrow">MODULAR AUTOMATION FIELD · STAGE 02.4</span>
+          <h2 className="drawer-title">
+            {field.modules.length}-Bay Single-Lane Assignment
+          </h2>
+        </div>
+        <button type="button" className="mini-btn" onClick={onClose}>
+          Hide
+        </button>
+      </div>
+      {inner}
     </aside>
   );
 }

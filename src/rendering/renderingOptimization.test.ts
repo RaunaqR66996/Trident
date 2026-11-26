@@ -29,6 +29,12 @@ const ALL_VISIBLE = {
   storageBarcodes: true,
   travelBarcodes: true,
   restrictedLocations: true,
+  deployedRacks: true,
+  deployedRobots: true,
+  deployedStations: true,
+  deployedCharging: true,
+  facilityZones: true,
+  zoneLabels: true,
 };
 
 describe('Project Trident Stage 02.5 — GPU-First Rendering Optimization', () => {

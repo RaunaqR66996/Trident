@@ -41,11 +41,19 @@ self.onmessage = (event: MessageEvent<TridentWorkerRequest>) => {
   const t0 = performance.now();
 
   const model = generateStructuralModel(config);
-  const groundField = generateAutomationField(model, moduleAssignments);
-  const framework = generateStructuralFramework(model, groundField);
+  const initialGroundField = generateAutomationField(model, moduleAssignments);
+  const framework = generateStructuralFramework(model, initialGroundField);
 
   const l01ExcludeRects = framework.shafts.filter((s) => s.floorId === 'L01');
   const l02ExcludeRects = framework.shafts.filter((s) => s.floorId === 'L02');
+  // Stage 04.7 consistency: Ground floor (L00) vertical lift landing zones align to L01 shaft XY projections
+  const l00ExcludeRects = l01ExcludeRects;
+
+  const groundField = generateAutomationField(model, moduleAssignments, {
+    floorId: 'L00',
+    surfaceElevationFt: model.elevations.datumFt,
+    excludeRects: l00ExcludeRects,
+  });
 
   const l01Field = comparisonOnly
     ? undefined
@@ -67,7 +75,11 @@ self.onmessage = (event: MessageEvent<TridentWorkerRequest>) => {
     model,
     moduleAssignments,
     [
-      { floorId: 'L00', surfaceElevationFt: model.elevations.datumFt },
+      {
+        floorId: 'L00',
+        surfaceElevationFt: model.elevations.datumFt,
+        excludeRects: l00ExcludeRects,
+      },
       {
         floorId: 'L01',
         surfaceElevationFt: framework.firstFloorFflFt,

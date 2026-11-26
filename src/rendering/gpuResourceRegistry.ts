@@ -15,6 +15,7 @@ export const NOOP_RAYCAST: THREE.Object3D['raycast'] = () => {};
 
 let sharedUnitBox: THREE.BoxGeometry | null = null;
 let sharedUnitPlane: THREE.PlaneGeometry | null = null;
+let sharedUnitCylinder: THREE.CylinderGeometry | null = null;
 let sharedConcreteTexture: THREE.Texture | null = null;
 let sharedSteelDeckTexture: THREE.Texture | null = null;
 let sharedContactShadowTexture: THREE.Texture | null = null;
@@ -32,6 +33,13 @@ export function getSharedUnitPlane(): THREE.PlaneGeometry {
     sharedUnitPlane = new ThreeImpl.PlaneGeometry(1, 1);
   }
   return sharedUnitPlane;
+}
+
+export function getSharedUnitCylinder(): THREE.CylinderGeometry {
+  if (!sharedUnitCylinder) {
+    sharedUnitCylinder = new ThreeImpl.CylinderGeometry(0.5, 0.5, 1, 16);
+  }
+  return sharedUnitCylinder;
 }
 
 /**
@@ -113,6 +121,8 @@ export function disposeAllSharedGpuResources(): void {
   sharedUnitBox = null;
   sharedUnitPlane?.dispose();
   sharedUnitPlane = null;
+  sharedUnitCylinder?.dispose();
+  sharedUnitCylinder = null;
   sharedConcreteTexture?.dispose();
   sharedConcreteTexture = null;
   sharedSteelDeckTexture?.dispose();

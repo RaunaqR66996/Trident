@@ -293,8 +293,8 @@ export const DEFAULT_TRIDENT_CONFIG: TridentStructuralConfig = {
   metadata: {
     projectName: 'PROJECT TRIDENT',
     clientName: 'BLUE SHIP SYNC LLC',
-    phase: 'PHASE 01 — STRUCTURAL ARCHITECTURE',
-    stage: 'STAGE 02.5 — GPU-FIRST RENDERING OPTIMIZATION',
+    phase: 'PHASE 02 — WAREHOUSE AUTOMATION ENGINEERING',
+    stage: 'STAGE 05.0 — MASTER FACILITY ZONING ARCHITECTURE',
     units: 'ft',
     status: 'PRELIMINARY VISUALIZATION ASSUMPTIONS',
   },

@@ -1,73 +1,40 @@
-import { FRAMING_SYSTEM_META } from '../../config/buildingConfig';
-import type { ExplorerSelectionResult } from '../../model/explorerModel';
 import type { StructuralFrameworkData } from '../../model/structuralFramework';
 import type { StructuralModelData } from '../../model/structuralModel';
 
 interface HeaderOverlayProps {
   model: StructuralModelData;
   framework: StructuralFrameworkData;
-  explorerSelection: ExplorerSelectionResult;
 }
 
-export function HeaderOverlay({
-  model,
-  framework,
-  explorerSelection,
-}: HeaderOverlayProps) {
+/**
+ * Compact inline project identity bar for the top CAD workspace bar.
+ * Live telemetry and explorer metrics now reside in WorkspaceStatusBar.
+ */
+export function HeaderOverlay({ model, framework }: HeaderOverlayProps) {
   const { metadata } = model.config;
-  const { metrics } = explorerSelection;
-
-  const framingLabel =
-    framework.framingMode === 'compare'
-      ? '3-System Comparison'
-      : FRAMING_SYSTEM_META[framework.framingMode].label;
+  const clearanceOk = framework.validation.envelopeClearanceSatisfied;
 
   return (
-    <header className="bim-panel header-overlay">
-      <div className="header-top">
-        <div className="brand-block">
-          <span className="eyebrow">
-            {metadata.projectName} · {metadata.clientName}
-          </span>
-          <h1 className="title-line">
-            {metadata.phase} <span className="divider">/</span> STAGE 02.3 — FLOOR &amp; SECTION
-            EXPLORER
-          </h1>
-        </div>
-        <span
-          className={`status-badge ${
-            framework.validation.envelopeClearanceSatisfied ? '' : 'is-warn'
-          }`}
-        >
-          {framework.validation.envelopeClearanceSatisfied
-            ? `CLEARANCE +${framework.validation.clearanceMarginFt.toFixed(1)} ft`
-            : `ENVELOPE CLASH ${framework.validation.clearanceMarginFt.toFixed(1)} ft`}
+    <div className="cad-project-bar" aria-label="Project Summary">
+      <span className="cad-project-mark mono" aria-hidden="true">
+        T
+      </span>
+      <div className="cad-project-text">
+        <span className="cad-project-name">{metadata.projectName}</span>
+        <span className="cad-project-sub">
+          {metadata.clientName} · {metadata.stage}
         </span>
       </div>
-
-      <div className="spec-strip">
-        <div className="spec-cell">
-          <span className="spec-label">Active Floor / Section</span>
-          <span className="spec-value">
-            {metrics.floorTitle} · {metrics.selectionLabel}
-          </span>
-        </div>
-        <div className="spec-cell">
-          <span className="spec-label">Visible Area / Bays / Cols</span>
-          <span className="spec-value">
-            {metrics.grossAreaSqFt.toLocaleString()} sq ft · {metrics.bayCount} Bays ·{' '}
-            {metrics.columnCount} Cols
-          </span>
-        </div>
-        <div className="spec-cell">
-          <span className="spec-label">Active Nodes</span>
-          <span className="spec-value">{metrics.totalNodeCount.toLocaleString()} Nodes</span>
-        </div>
-        <div className="spec-cell">
-          <span className="spec-label">Framing</span>
-          <span className="spec-value">{framingLabel}</span>
-        </div>
-      </div>
-    </header>
+      <span
+        className={`status-badge cad-project-status ${clearanceOk ? '' : 'is-warn'}`}
+        title="Envelope vertical clearance margin beneath elevated girders"
+      >
+        {clearanceOk
+          ? `CLR +${framework.validation.clearanceMarginFt.toFixed(1)} ft`
+          : `CLASH ${framework.validation.clearanceMarginFt.toFixed(1)} ft`}
+      </span>
+    </div>
   );
 }
+
+export { HeaderOverlay as CompactProjectBar };

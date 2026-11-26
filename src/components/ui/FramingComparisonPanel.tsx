@@ -6,6 +6,7 @@ interface FramingComparisonPanelProps {
   framework: StructuralFrameworkData;
   slabControls: SlabControlState;
   isExplodedView: boolean;
+  embedded?: boolean;
   onChangeFramingMode: (mode: FramingDisplayMode) => void;
   onUpdateSlabControls: (updater: (prev: SlabControlState) => SlabControlState) => void;
   onOpenExplodedView: () => void;
@@ -30,6 +31,7 @@ export function FramingComparisonPanel({
   framework,
   slabControls,
   isExplodedView,
+  embedded = false,
   onChangeFramingMode,
   onUpdateSlabControls,
   onOpenExplodedView,
@@ -37,18 +39,8 @@ export function FramingComparisonPanel({
 }: FramingComparisonPanelProps) {
   const { validation, comparison, floorSlabs } = framework;
 
-  return (
-    <aside className="bim-panel config-drawer" aria-label="Slabs, Framing & Cutaway">
-      <div className="panel-header">
-        <div>
-          <span className="eyebrow">COMPOSITE FLOORS &amp; FRAMING</span>
-          <h2 className="drawer-title">Slabs, Framing &amp; Cutaway</h2>
-        </div>
-        <button type="button" className="mini-btn" onClick={onClose}>
-          Hide
-        </button>
-      </div>
-
+  const inner = (
+    <>
       <div className="validation-grid">
         <div className={`val-pill ${validation.envelopeClearanceSatisfied ? 'ok' : 'warn'}`}>
           L00/L01 Clear: {validation.clearanceMarginFt >= 0 ? '+' : ''}
@@ -230,6 +222,25 @@ export function FramingComparisonPanel({
         Conceptual placeholder slab thicknesses &amp; member sizes only — not validated for a
         fully loaded warehouse.
       </p>
+    </>
+  );
+
+  if (embedded) {
+    return <div className="rs-tab-pane">{inner}</div>;
+  }
+
+  return (
+    <aside className="bim-panel config-drawer" aria-label="Slabs, Framing & Cutaway">
+      <div className="panel-header">
+        <div>
+          <span className="eyebrow">COMPOSITE FLOORS &amp; FRAMING</span>
+          <h2 className="drawer-title">Slabs, Framing &amp; Cutaway</h2>
+        </div>
+        <button type="button" className="mini-btn" onClick={onClose}>
+          Hide
+        </button>
+      </div>
+      {inner}
     </aside>
   );
 }
