@@ -77,6 +77,7 @@ interface ViewportToolbarProps {
   onToggleInspector: () => void;
   onToggleLayoutEditor: () => void;
   onEnterTridentWalk?: () => void;
+  onOpenShowcase?: () => void;
   mouseControls?: ViewportMouseControls;
   onUpdateMouseControls?: (patch: Partial<ViewportMouseControls>) => void;
   initialOpenMenu?: MenuId | null;
@@ -220,6 +221,7 @@ export function ViewportToolbar({
   onToggleInspector,
   onToggleLayoutEditor,
   onEnterTridentWalk,
+  onOpenShowcase,
   mouseControls = DEFAULT_VIEWPORT_MOUSE_CONTROLS,
   onUpdateMouseControls,
   initialOpenMenu = null,
@@ -790,6 +792,20 @@ export function ViewportToolbar({
       </nav>
 
       <div className="cad-topbar-right">
+        {onOpenShowcase && (
+          <button
+            type="button"
+            className="cad-bar-btn cad-bar-btn-showcase"
+            onClick={() => {
+              closeMenu();
+              onOpenShowcase();
+            }}
+            title="Open Project TRIDENT Engineering Showcase & Presentation Mode"
+          >
+            <span>Showcase</span>
+          </button>
+        )}
+
         <button
           type="button"
           className={`cad-bar-btn ${inspectorOpen ? 'is-active' : ''}`}

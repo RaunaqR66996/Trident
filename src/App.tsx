@@ -170,9 +170,35 @@ import {
   saveCustomWalkTours,
 } from './walk/walkGuidedTours';
 import type {
+  ShowcaseOverlayMode,
+  ShowcaseTargetId,
+} from './showcase/showcaseTypes';
+import { buildShowcaseLiveSpecs } from './showcase/showcaseData';
+import { EngineeringShowcasePage } from './components/showcase/EngineeringShowcasePage';
+import { ShowcasePresentationMode } from './components/showcase/ShowcasePresentationMode';
+import type {
   MasterFacilityZoningConfig,
   SavedZoningPreset,
 } from './zoning/facilityZoningTypes';
+
+declare global {
+  interface Window {
+    __TRIDENT_CAPTURE_API__?: {
+      applyPreset: (targetId: ShowcaseTargetId) => void;
+      setWalkPose: (opts: {
+        mode: WalkNavigationMode;
+        x: number;
+        y: number;
+        z: number;
+        yawRad: number;
+        pitchRad: number;
+        floorId: FloorLevelId;
+        nodeId?: string | null;
+      }) => void;
+      openShowcase: (mode: ShowcaseOverlayMode) => void;
+    };
+  }
+}
 
 const ZONING_PRESETS_STORAGE_KEY = 'trident.zoning.presets.v1';
 
@@ -369,6 +395,7 @@ export function App() {
   );
   const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
   const [walkSearchNonce, setWalkSearchNonce] = useState(0);
+  const [showcaseMode, setShowcaseMode] = useState<ShowcaseOverlayMode>('closed');
   const rightClickOriginRef = useRef<{ x: number; y: number } | null>(null);
   const [layoutEditorOpen, setLayoutEditorOpen] = useState(false);
   const [layoutFloorId, setLayoutFloorId] = useState<FloorLevelId>('L00');
@@ -740,6 +767,38 @@ export function App() {
       reserveStorage,
       outboundOperations,
       verticalTransport,
+    ],
+  );
+
+  const showcaseSpecs = useMemo(
+    () =>
+      buildShowcaseLiveSpecs({
+        model,
+        framework,
+        masterFacility,
+        floorFields,
+        facilityDeployment,
+        zoningAnalysis,
+        inboundOperations,
+        reserveStorage,
+        outboundOperations,
+        verticalTransport,
+        walkGraph,
+        walkCollisionGrid,
+      }),
+    [
+      model,
+      framework,
+      masterFacility,
+      floorFields,
+      facilityDeployment,
+      zoningAnalysis,
+      inboundOperations,
+      reserveStorage,
+      outboundOperations,
+      verticalTransport,
+      walkGraph,
+      walkCollisionGrid,
     ],
   );
 
@@ -1419,6 +1478,385 @@ export function App() {
     setFitCounter((c) => c + 1);
   }, []);
 
+  const handleExploreIn3D = useCallback(
+    (targetId: ShowcaseTargetId) => {
+      setShowcaseMode('closed');
+      setRightSidebarOpen(false);
+      setExplorerOpen(false);
+      setFramingOpen(false);
+      setModulesOpen(false);
+      setConfigOpen(false);
+      setLayoutEditorOpen(false);
+      setContextMenuPos(null);
+      setZoneVisibility(DEFAULT_ZONE_VISIBILITY);
+
+      const standardVis: VisibilityState = {
+        columns: true,
+        concreteSlabs: true,
+        steelDecking: true,
+        primaryGirders: true,
+        secondaryBeams: true,
+        trusses: true,
+        structuralConnections: true,
+        automationGrid: true,
+        loadPaths: false,
+        shaftReservations: true,
+        grid: true,
+        dimensions: true,
+        moduleBoundaries: true,
+        primaryHighways: true,
+        secondaryHighways: true,
+        intersections: true,
+        storageBarcodes: true,
+        travelBarcodes: true,
+        restrictedLocations: true,
+        deployedRacks: true,
+        deployedRobots: true,
+        deployedStations: true,
+        deployedCharging: true,
+        facilityZones: true,
+        zoneLabels: true,
+        exteriorWalls: true,
+        internalPartitions: false,
+        roofs: false,
+        orientationIndicator: true,
+        inboundOperations: true,
+        inboundPathways: true,
+        inboundMaintenanceEnvelopes: false,
+        reserveStorage: true,
+        reserveReplenishmentFlows: true,
+        reserveTrafficLanes: true,
+        outboundOperations: true,
+        outboundStreams: true,
+        outboundExceptions: true,
+        verticalTransport: true,
+        verticalMaintenanceEnvelopes: false,
+      };
+
+      const applyWalkPose = (
+        mode: WalkNavigationMode,
+        x: number,
+        y: number,
+        z: number,
+        yawRad: number,
+        pitchRad: number,
+        floorId: FloorLevelId,
+        activeNodeId: string | null,
+      ) => {
+        setVisibility(standardVis);
+        setViewPreset('isometric');
+        setProjectionMode('perspective');
+        setSelectedMacroZone('ALL_FACILITY');
+        setFitScope('facility');
+        setSelectedFloor('ALL');
+        setSectionSelection({ mode: 'entire', selectedSections: [], selectedBayId: null });
+        setSlabControls((prev) => ({
+          ...prev,
+          showGroundSlab: true,
+          showFirstFloorSlab: true,
+          showSecondFloorSlab: true,
+          showSteelDecking: true,
+          slabOpacity: 0.88,
+          activeBarcodeFloor: 'all',
+          explodeFactor: 0.85,
+          floorSeparationFt: 0,
+        }));
+        setWalkSettings((prev) => ({
+          ...prev,
+          floorVisibilityMode: 'full_facility',
+          floorSpecificRendering: false,
+          fovDeg: 68,
+        }));
+        setWalkMode(mode);
+        setWalkTargetPose((prev) => ({
+          x,
+          y,
+          z,
+          yawRad,
+          pitchRad,
+          floorId,
+          activeNodeId,
+          fovDeg: 68,
+          durationSec: 0,
+          nonce: (prev?.nonce ?? 0) + 1,
+        }));
+        setWalkPose((prev) => ({
+          ...prev,
+          x,
+          y,
+          z,
+          yawRad,
+          pitchRad,
+          fovDeg: 68,
+          floorId,
+          activeNodeId,
+        }));
+      };
+
+      if (targetId === 'walk_street_view') {
+        setWalkRoute(null);
+        setWalkDestinationPos(null);
+        applyWalkPose(
+          'street_view',
+          0,
+          5.5,
+          0,
+          -Math.PI / 2,
+          0.04,
+          'L00',
+          'TRD-WLK-Z02-L00-R1-C2',
+        );
+        return;
+      }
+
+      if (targetId === 'walk_fly_mode') {
+        setWalkRoute(null);
+        setWalkDestinationPos(null);
+        applyWalkPose('fly', -420, 115, -480, -2.42, -0.24, 'L00', null);
+        return;
+      }
+
+      if (targetId === 'open_plan_interior') {
+        setWalkRoute(null);
+        setWalkDestinationPos(null);
+        applyWalkPose(
+          'walk',
+          -50,
+          8.5,
+          -265,
+          Math.PI,
+          0.06,
+          'L00',
+          'TRD-WLK-Z01-PORTAL',
+        );
+        return;
+      }
+
+      if (targetId === 'walk_minimap') {
+        const route = findShortestWalkRoute(
+          walkGraph,
+          'TRD-WLK-EXT-NORTH',
+          'TRD-WLK-Z02-L02-R1-C2',
+          { pedestrianOnly: true },
+        );
+        setWalkRoute(route);
+        setWalkDestinationPos([0, 59.5, 0]);
+        applyWalkPose(
+          'street_view',
+          24,
+          7.0,
+          -264,
+          Math.PI - 0.14,
+          0.04,
+          'L00',
+          'TRD-WLK-Z01-PORTAL',
+        );
+        return;
+      }
+
+      setWalkMode('engineering');
+      setWalkRoute(null);
+      setWalkDestinationPos(null);
+      setClipping({
+        x: { enabled: false, positionFt: 0, flip: false },
+        y: { enabled: false, positionFt: 30, flip: false },
+        z: { enabled: false, positionFt: 0, flip: false },
+      });
+      setSlabControls((prev) => ({
+        ...prev,
+        showGroundSlab: true,
+        showFirstFloorSlab: true,
+        showSecondFloorSlab: true,
+        showSteelDecking: true,
+        slabOpacity: 0.88,
+        activeBarcodeFloor: 'all',
+        explodeFactor: 0.85,
+        floorSeparationFt: 0,
+      }));
+
+      switch (targetId) {
+        case 'facility_isometric':
+          setVisibility(standardVis);
+          setSelectedMacroZone('ALL_FACILITY');
+          setFitScope('facility');
+          setSelectedFloor('ALL');
+          setSectionSelection({ mode: 'entire', selectedSections: [], selectedBayId: null });
+          setViewPreset('isometric');
+          setProjectionMode('orthographic');
+          setFitCounter((c) => c + 1);
+          break;
+        case 'master_layout_top':
+          setVisibility(standardVis);
+          setSelectedMacroZone('ALL_FACILITY');
+          setFitScope('facility');
+          setSelectedFloor('ALL');
+          setSectionSelection({ mode: 'entire', selectedSections: [], selectedBayId: null });
+          setViewPreset('top');
+          setProjectionMode('orthographic');
+          setFitCounter((c) => c + 1);
+          break;
+        case 'exploded_floors':
+          setVisibility(standardVis);
+          setSelectedMacroZone('Z02');
+          setFitScope('section');
+          setSelectedFloor('ALL');
+          setViewPreset('exploded');
+          setProjectionMode('orthographic');
+          setFitCounter((c) => c + 1);
+          break;
+        case 'level_l00':
+        case 'level_l01':
+        case 'level_l02': {
+          const fid: FloorLevelId =
+            targetId === 'level_l00' ? 'L00' : targetId === 'level_l01' ? 'L01' : 'L02';
+          setVisibility(standardVis);
+          setSelectedMacroZone('Z02');
+          setFitScope('section');
+          setSelectedFloor(fid);
+          setSectionSelection({ mode: 'entire', selectedSections: [], selectedBayId: null });
+          setViewPreset('isometric');
+          setProjectionMode('orthographic');
+          setFitCounter((c) => c + 1);
+          break;
+        }
+        case 'structural_steel':
+          setVisibility({
+            ...standardVis,
+            deployedRacks: false,
+            deployedRobots: false,
+            deployedStations: false,
+            deployedCharging: false,
+            automationGrid: false,
+            facilityZones: false,
+            exteriorWalls: false,
+            dimensions: false,
+          });
+          setSlabControls((prev) => ({ ...prev, slabOpacity: 0.3 }));
+          setSelectedMacroZone('Z02');
+          setFitScope('section');
+          setSelectedFloor('ALL');
+          setSectionSelection({ mode: 'entire', selectedSections: [], selectedBayId: null });
+          setViewPreset('perspective');
+          setProjectionMode('perspective');
+          setFitCounter((c) => c + 1);
+          break;
+        case 'automation_equipment':
+          setVisibility({ ...standardVis, exteriorWalls: false });
+          setSelectedMacroZone('Z02');
+          setFitScope('section');
+          setSelectedFloor('L00');
+          setSectionSelection({ mode: 'bay', selectedSections: [], selectedBayId: 'M12' });
+          setViewPreset('perspective');
+          setProjectionMode('perspective');
+          setFitCounter((c) => c + 1);
+          break;
+        case 'inbound_zone':
+          setVisibility(standardVis);
+          setSelectedMacroZone('Z01');
+          setFitScope('facility');
+          setSelectedFloor('L00');
+          setSectionSelection({ mode: 'entire', selectedSections: [], selectedBayId: null });
+          setViewPreset('isometric');
+          setProjectionMode('orthographic');
+          setFitCounter((c) => c + 1);
+          break;
+        case 'outbound_zone':
+          setVisibility(standardVis);
+          setSelectedMacroZone('Z03');
+          setFitScope('facility');
+          setSelectedFloor('L00');
+          setSectionSelection({ mode: 'entire', selectedSections: [], selectedBayId: null });
+          setViewPreset('perspective');
+          setProjectionMode('perspective');
+          setFitCounter((c) => c + 1);
+          break;
+        case 'reserve_storage':
+          setVisibility(standardVis);
+          setSelectedMacroZone('Z04');
+          setFitScope('facility');
+          setSelectedFloor('L00');
+          setSectionSelection({ mode: 'entire', selectedSections: [], selectedBayId: null });
+          setViewPreset('perspective');
+          setProjectionMode('perspective');
+          setFitCounter((c) => c + 1);
+          break;
+        case 'amr_highways':
+          setVisibility({
+            ...standardVis,
+            deployedRacks: false,
+            facilityZones: false,
+            exteriorWalls: false,
+          });
+          setSelectedMacroZone('Z02');
+          setFitScope('section');
+          setSelectedFloor('L00');
+          setSectionSelection({ mode: 'sections', selectedSections: ['C'], selectedBayId: null });
+          setViewPreset('top');
+          setProjectionMode('orthographic');
+          setFitCounter((c) => c + 1);
+          break;
+        case 'equipment_inspection':
+          setVisibility(standardVis);
+          setViewPreset('equipment');
+          setProjectionMode('perspective');
+          setEquipmentLibOpen(true);
+          break;
+      }
+    },
+    [walkGraph],
+  );
+
+  useEffect(() => {
+    window.__TRIDENT_CAPTURE_API__ = {
+      applyPreset: handleExploreIn3D,
+      setWalkPose: (opts) => {
+        setShowcaseMode('closed');
+        setRightSidebarOpen(false);
+        setExplorerOpen(false);
+        setViewPreset('isometric');
+        setProjectionMode('perspective');
+        setSelectedMacroZone('ALL_FACILITY');
+        setFitScope('facility');
+        setSelectedFloor('ALL');
+        setSectionSelection({ mode: 'entire', selectedSections: [], selectedBayId: null });
+        setWalkSettings((prev) => ({
+          ...prev,
+          floorVisibilityMode: 'full_facility',
+          floorSpecificRendering: false,
+          fovDeg: 68,
+        }));
+        setWalkMode(opts.mode);
+        setWalkTargetPose((prev) => ({
+          x: opts.x,
+          y: opts.y,
+          z: opts.z,
+          yawRad: opts.yawRad,
+          pitchRad: opts.pitchRad,
+          floorId: opts.floorId,
+          activeNodeId: opts.nodeId ?? null,
+          fovDeg: 68,
+          durationSec: 0,
+          nonce: (prev?.nonce ?? 0) + 1,
+        }));
+        setWalkPose((prev) => ({
+          ...prev,
+          x: opts.x,
+          y: opts.y,
+          z: opts.z,
+          yawRad: opts.yawRad,
+          pitchRad: opts.pitchRad,
+          fovDeg: 68,
+          floorId: opts.floorId,
+          activeNodeId: opts.nodeId ?? null,
+        }));
+      },
+      openShowcase: setShowcaseMode,
+    };
+    return () => {
+      delete window.__TRIDENT_CAPTURE_API__;
+    };
+  }, [handleExploreIn3D]);
+
   const handleToggleZoneVisibility = useCallback((zoneId: PrimaryZoneId) => {
     setZoneVisibility((prev) => ({ ...prev, [zoneId]: !prev[zoneId] }));
   }, []);
@@ -1770,6 +2208,10 @@ export function App() {
       }
 
       if (e.key === 'Escape') {
+        if (showcaseMode !== 'closed') {
+          setShowcaseMode('closed');
+          return;
+        }
         if (contextMenuPos) {
           setContextMenuPos(null);
           return;
@@ -1817,13 +2259,16 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [fullscreenViewport, handleSelectViewPreset, pinnedPanels, viewPreset, walkMode, contextMenuPos, handleExitTridentWalk]);
+  }, [showcaseMode, fullscreenViewport, handleSelectViewPreset, pinnedPanels, viewPreset, walkMode, contextMenuPos, handleExitTridentWalk]);
 
   const inspectorSideOffsetPx =
     rightSidebarOpen && !rightSidebarCollapsed ? rightSidebarWidthPx + 20 : 10;
 
   return (
-    <main className={`app-shell ${fullscreenViewport ? 'is-fullscreen' : ''}`}>
+    <main
+      className={`app-shell ${fullscreenViewport ? 'is-fullscreen' : ''}`}
+      data-showcase={showcaseMode}
+    >
       <div
         className="viewport-canvas-wrap"
         onContextMenu={(e) => e.preventDefault()}
@@ -2184,6 +2629,7 @@ export function App() {
             }}
             onToggleLayoutEditor={() => setLayoutEditorOpen((prev) => !prev)}
             onEnterTridentWalk={() => handleEnterTridentWalk('street_view')}
+            onOpenShowcase={() => setShowcaseMode('showcase')}
             mouseControls={mouseControls}
             onUpdateMouseControls={handleUpdateMouseControls}
           />
@@ -2747,6 +3193,24 @@ export function App() {
         }}
         onToggleFullscreen={() => setFullscreenViewport((v) => !v)}
       />
+
+      {showcaseMode === 'showcase' && (
+        <EngineeringShowcasePage
+          specs={showcaseSpecs}
+          onClose={() => setShowcaseMode('closed')}
+          onOpenPresentation={() => setShowcaseMode('presentation')}
+          onExploreIn3D={handleExploreIn3D}
+        />
+      )}
+
+      {showcaseMode === 'presentation' && (
+        <ShowcasePresentationMode
+          specs={showcaseSpecs}
+          onExitToWorkspace={() => setShowcaseMode('closed')}
+          onOpenShowcase={() => setShowcaseMode('showcase')}
+          onExploreIn3D={handleExploreIn3D}
+        />
+      )}
     </main>
   );
 }
