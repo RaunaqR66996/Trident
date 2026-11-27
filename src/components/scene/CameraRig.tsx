@@ -3,6 +3,15 @@ import { OrbitControls, OrthographicCamera, PerspectiveCamera } from '@react-thr
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
+import type {
+  FitScopeMode,
+  MacroZoneSelection,
+  MasterFacilityData,
+} from '../../facility/masterFacilityTypes';
+import type { InboundOperationsData } from '../../inbound/inboundOperationsTypes';
+import type { OutboundOperationsData } from '../../outbound/outboundOperationsTypes';
+import type { ReserveStorageModel } from '../../reserve/reserveStorageTypes';
+import type { VerticalTransportModel } from '../../vertical/verticalTransportTypes';
 import type { AutomationFieldData } from '../../model/automationField';
 import type { ExplorerSelectionResult } from '../../model/explorerModel';
 import type { StructuralFrameworkData } from '../../model/structuralFramework';
@@ -13,10 +22,21 @@ export type FocusTargetRequest =
   | { kind: 'column'; id: string; nonce: number }
   | { kind: 'node'; id: string; nonce: number }
   | { kind: 'module'; id: string; nonce: number }
-  | { kind: 'member'; id: string; nonce: number };
+  | { kind: 'member'; id: string; nonce: number }
+  | { kind: 'inbound_asset'; id: string; nonce: number }
+  | { kind: 'reserve_block'; id: string; nonce: number }
+  | { kind: 'outbound_asset'; id: string; nonce: number }
+  | { kind: 'vertical_asset'; id: string; nonce: number };
 
 interface CameraRigProps {
   model: StructuralModelData;
+  masterFacility?: MasterFacilityData;
+  inboundOperations?: InboundOperationsData;
+  reserveStorage?: ReserveStorageModel;
+  outboundOperations?: OutboundOperationsData;
+  verticalTransport?: VerticalTransportModel;
+  selectedMacroZone?: MacroZoneSelection;
+  fitScope?: FitScopeMode;
   floorFields: readonly AutomationFieldData[];
   framework: StructuralFrameworkData;
   explorerSelection: ExplorerSelectionResult;
@@ -79,6 +99,13 @@ function computeProjectedSpanForBox(
 
 export function CameraRig({
   model,
+  masterFacility,
+  inboundOperations,
+  reserveStorage,
+  outboundOperations,
+  verticalTransport,
+  selectedMacroZone = 'ALL_FACILITY',
+  fitScope = 'section',
   floorFields,
   framework,
   explorerSelection,
@@ -192,7 +219,14 @@ export function CameraRig({
       return;
     }
 
-    const { minX, maxX, minY, maxY, minZ, maxZ } = explorerSelection.bounds;
+    const frameBounds =
+      masterFacility && fitScope === 'facility'
+        ? selectedMacroZone !== 'ALL_FACILITY'
+          ? masterFacility.zoneById[selectedMacroZone].worldBounds
+          : masterFacility.bounds
+        : explorerSelection.bounds;
+
+    const { minX, maxX, minY, maxY, minZ, maxZ } = frameBounds;
     const centerX = (minX + maxX) / 2;
     const centerZ = (minZ + maxZ) / 2;
     const midY = (minY + maxY) / 2;
@@ -283,6 +317,9 @@ export function CameraRig({
     activePersp,
     fitCounter,
     explorerSelection,
+    masterFacility,
+    selectedMacroZone,
+    fitScope,
     floorOffsets,
     framework.firstFloorFflFt,
     framework.secondFloorFflFt,
@@ -448,6 +485,35 @@ export function CameraRig({
       focusY = m.centerPos.y + off;
       focusZ = m.centerPos.z;
       targetWorldExtent = Math.max(110, m.clearSpanFt * 1.4);
+    } else if (focusRequest.kind === 'inbound_asset') {
+      const asset = inboundOperations?.assetById.get(focusRequest.id);
+      if (!asset) return;
+      focusX = asset.centerWorld[0];
+      focusY = asset.centerWorld[1];
+      focusZ = asset.centerWorld[2];
+      targetWorldExtent = Math.max(asset.envelopeFt.lengthX, asset.envelopeFt.depthZ, 45) * 1.8;
+    } else if (focusRequest.kind === 'reserve_block') {
+      const block = reserveStorage?.blockById[focusRequest.id];
+      if (!block) return;
+      focusX = block.centerWorld[0];
+      focusY = block.centerWorld[1];
+      focusZ = block.centerWorld[2];
+      targetWorldExtent = Math.max(block.widthFt, block.lengthFt, 55) * 1.65;
+    } else if (focusRequest.kind === 'outbound_asset') {
+      const asset = outboundOperations?.assetById.get(focusRequest.id);
+      if (!asset) return;
+      focusX = asset.centerWorld[0];
+      focusY = asset.centerWorld[1];
+      focusZ = asset.centerWorld[2];
+      targetWorldExtent = Math.max(asset.envelopeFt.lengthX, asset.envelopeFt.depthZ, 45) * 1.8;
+    } else if (focusRequest.kind === 'vertical_asset') {
+      const asset = verticalTransport?.assetById.get(focusRequest.id);
+      if (!asset) return;
+      focusX = asset.centerWorld[0];
+      focusY = asset.centerWorld[1];
+      focusZ = asset.centerWorld[2];
+      const b = asset.shaftBounds;
+      targetWorldExtent = Math.max(b.maxX - b.minX, b.maxZ - b.minZ, b.maxY - b.minY, 55) * 1.65;
     } else {
       const mod = groundField?.moduleById.get(focusRequest.id);
       if (!mod) return;
@@ -482,6 +548,10 @@ export function CameraRig({
   }, [
     focusRequest,
     model,
+    inboundOperations,
+    reserveStorage,
+    outboundOperations,
+    verticalTransport,
     floorFields,
     groundField,
     framework,
@@ -521,10 +591,10 @@ export function CameraRig({
         enableDamping
         dampingFactor={0.08}
         screenSpacePanning
-        minZoom={0.12}
+        minZoom={0.08}
         maxZoom={55}
         minDistance={viewPreset === 'equipment' ? 4 : 20}
-        maxDistance={5000}
+        maxDistance={6500}
         maxPolarAngle={Math.PI * 0.92}
         onChange={() => invalidate()}
       />

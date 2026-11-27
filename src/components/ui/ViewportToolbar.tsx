@@ -1,6 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import type { FramingDisplayMode, NavigationLayoutMode } from '../../config/buildingConfig';
 import type { DeploymentScope } from '../../equipment/facilityDeploymentTypes';
+import { DEFAULT_ZONE_VISIBILITY } from '../../facility/masterFacilityModel';
+import type {
+  MacroZoneSelection,
+  PrimaryZoneId,
+  ZoneVisibilityMap,
+} from '../../facility/masterFacilityTypes';
 import type { SelectedFloor, ViewPreset, VisibilityState } from '../../types/viewport';
 import {
   DropdownDivider,
@@ -18,6 +24,8 @@ interface ViewportToolbarProps {
   projectBar?: ReactNode;
   viewPreset: ViewPreset;
   selectedFloor: SelectedFloor;
+  selectedMacroZone?: MacroZoneSelection;
+  zoneVisibility?: ZoneVisibilityMap;
   framingMode: FramingDisplayMode;
   navigationLayoutMode: NavigationLayoutMode;
   deploymentScope: DeploymentScope;
@@ -38,6 +46,9 @@ interface ViewportToolbarProps {
   layoutEditorOpen: boolean;
   onSelectViewPreset: (preset: ViewPreset) => void;
   onSelectFloor: (floor: SelectedFloor) => void;
+  onSelectMacroZone?: (zone: MacroZoneSelection) => void;
+  onToggleZoneVisibility?: (zoneId: PrimaryZoneId) => void;
+  onFitFacility?: () => void;
   onFitSection: () => void;
   onResetView: () => void;
   onChangeFramingMode: (mode: FramingDisplayMode) => void;
@@ -77,6 +88,23 @@ const FLOOR_OPTIONS: readonly ToggleOption<SelectedFloor>[] = [
   { id: 'L00', label: 'L00' },
   { id: 'L01', label: 'L01' },
   { id: 'L02', label: 'L02' },
+];
+
+const MACRO_ZONE_SELECT_OPTIONS: readonly ToggleOption<MacroZoneSelection>[] = [
+  { id: 'ALL_FACILITY', label: 'All DC (Z01–Z05)' },
+  { id: 'Z01', label: 'Z01 North Inbound', dotColor: '#c2410c' },
+  { id: 'Z02', label: 'Z02 Auto Core', dotColor: '#15803d' },
+  { id: 'Z03', label: 'Z03 South Outbound', dotColor: '#0369a1' },
+  { id: 'Z04', label: 'Z04 West Reserve', dotColor: '#4d7c0f' },
+  { id: 'Z05', label: 'Z05 East Admin', dotColor: '#475569' },
+];
+
+const MACRO_ZONE_VIS_OPTIONS: readonly ToggleOption<PrimaryZoneId>[] = [
+  { id: 'Z01', label: 'Z01 Inb', dotColor: '#c2410c' },
+  { id: 'Z02', label: 'Z02 Core', dotColor: '#15803d' },
+  { id: 'Z03', label: 'Z03 Out', dotColor: '#0369a1' },
+  { id: 'Z04', label: 'Z04 Res', dotColor: '#4d7c0f' },
+  { id: 'Z05', label: 'Z05 Adm', dotColor: '#475569' },
 ];
 
 const FRAMING_OPTIONS: readonly ToggleOption<FramingDisplayMode>[] = [
@@ -119,17 +147,24 @@ const REFERENCE_LAYER_OPTIONS: readonly ToggleOption<keyof VisibilityState>[] = 
   { id: 'grid', label: 'Bay Grid', dotColor: '#475569' },
   { id: 'dimensions', label: 'Dimensions', dotColor: '#0f172a' },
   { id: 'moduleBoundaries', label: 'Bay Borders', dotColor: '#0f766e' },
-  { id: 'facilityZones', label: 'Zones', dotColor: '#16a34a' },
+  { id: 'facilityZones', label: 'Core Zones', dotColor: '#16a34a' },
   { id: 'zoneLabels', label: 'Zone Names', dotColor: '#0369a1' },
+  { id: 'exteriorWalls', label: 'Ext Walls', dotColor: '#475569' },
+  { id: 'interiorWalls', label: 'Int Interfaces', dotColor: '#d97706' },
+  { id: 'roofs', label: 'Roof Planes', dotColor: '#64748b' },
+  { id: 'orientationIndicator', label: 'North Rose', dotColor: '#0284c7' },
 ];
 
 /**
- * Compact top CAD command bar replacing the oversized floating header and multi-row bottom bar.
+ * Compact top CAD command bar preserving minimal UI chrome while hosting
+ * grouped View, Structure, Equipment, Facility (Stage 05.2.1), and Display controls.
  */
 export function ViewportToolbar({
   projectBar,
   viewPreset,
   selectedFloor,
+  selectedMacroZone = 'ALL_FACILITY',
+  zoneVisibility = DEFAULT_ZONE_VISIBILITY,
   framingMode,
   navigationLayoutMode,
   deploymentScope,
@@ -150,6 +185,9 @@ export function ViewportToolbar({
   layoutEditorOpen,
   onSelectViewPreset,
   onSelectFloor,
+  onSelectMacroZone,
+  onToggleZoneVisibility,
+  onFitFacility,
   onFitSection,
   onResetView,
   onChangeFramingMode,
@@ -228,7 +266,7 @@ export function ViewportToolbar({
             />
           </DropdownSection>
           <DropdownDivider />
-          <DropdownSection title="Active Level">
+          <DropdownSection title="Active Core Level">
             <ToggleGroup<SelectedFloor>
               mode="single"
               columns={2}
@@ -243,8 +281,17 @@ export function ViewportToolbar({
             />
           </DropdownSection>
           <DropdownDivider />
+          {onFitFacility && (
+            <DropdownItem
+              label="Fit Facility (Z01–Z05)"
+              onClick={() => {
+                onFitFacility();
+                closeMenu();
+              }}
+            />
+          )}
           <DropdownItem
-            label="Fit Active Floor / Section"
+            label="Fit Active Core Floor / Section"
             onClick={() => {
               onFitSection();
               closeMenu();
@@ -292,9 +339,7 @@ export function ViewportToolbar({
               ariaLabel="Framing System"
               options={FRAMING_OPTIONS}
               value={framingMode}
-              onChange={(m) => {
-                onChangeFramingMode(m);
-              }}
+              onChange={onChangeFramingMode}
             />
           </DropdownSection>
           <DropdownDivider />
@@ -397,14 +442,151 @@ export function ViewportToolbar({
           open={openMenu === 'facility'}
           onToggle={() => toggleMenu('facility')}
           onClose={closeMenu}
-          widthPx={286}
-          active={layoutEditorOpen || modulesOpen}
+          widthPx={318}
+          active={layoutEditorOpen || modulesOpen || selectedMacroZone !== 'ALL_FACILITY'}
+          badge={selectedMacroZone !== 'ALL_FACILITY' ? selectedMacroZone : undefined}
         >
+          {onSelectMacroZone && (
+            <>
+              <DropdownSection title="Primary Facility Zones (Z01–Z05)">
+                <ToggleGroup<MacroZoneSelection>
+                  mode="single"
+                  columns={2}
+                  compact={true}
+                  ariaLabel="Primary Facility Zone Selection"
+                  options={MACRO_ZONE_SELECT_OPTIONS}
+                  value={selectedMacroZone}
+                  onChange={(z) => {
+                    onSelectMacroZone(z);
+                  }}
+                />
+              </DropdownSection>
+              <DropdownDivider />
+            </>
+          )}
+
+          {onToggleZoneVisibility && (
+            <>
+              <DropdownSection title="Zone Visibility">
+                <ToggleGroup<PrimaryZoneId>
+                  mode="multiple"
+                  columns={3}
+                  compact={true}
+                  ariaLabel="Primary Zone Visibility"
+                  options={MACRO_ZONE_VIS_OPTIONS}
+                  activeIds={zoneVisibility}
+                  onToggle={onToggleZoneVisibility}
+                />
+              </DropdownSection>
+              <DropdownDivider />
+            </>
+          )}
+
+          <DropdownSection title="Envelope & Orientation">
+            <DropdownItem
+              label="Exterior Walls"
+              checked={visibility.exteriorWalls}
+              onClick={() => onToggleVisibility('exteriorWalls')}
+            />
+            <DropdownItem
+              label="Interior Walls & Structural Interfaces"
+              checked={visibility.interiorWalls}
+              onClick={() => onToggleVisibility('interiorWalls')}
+            />
+            <DropdownItem
+              label="Roof Planes"
+              checked={visibility.roofs}
+              onClick={() => onToggleVisibility('roofs')}
+            />
+            <DropdownItem
+              label="Orientation Compass (True North)"
+              checked={visibility.orientationIndicator}
+              onClick={() => onToggleVisibility('orientationIndicator')}
+            />
+          </DropdownSection>
+          <DropdownDivider />
+          <DropdownSection title="Z01 Inbound Operations (Stage 05.2.2)">
+            <DropdownItem
+              label="Inbound Docks & Workstations"
+              checked={visibility.inboundOperations}
+              onClick={() => onToggleVisibility('inboundOperations')}
+            />
+            <DropdownItem
+              label="Material Pathways (A->L00, B->L01, C->L02)"
+              checked={visibility.inboundPathways}
+              onClick={() => onToggleVisibility('inboundPathways')}
+            />
+            <DropdownItem
+              label="Maintenance Access Envelopes"
+              checked={visibility.inboundMaintenanceEnvelopes}
+              onClick={() => onToggleVisibility('inboundMaintenanceEnvelopes')}
+            />
+          </DropdownSection>
+          <DropdownDivider />
+          <DropdownSection title="Z04 Reserve Storage (Stage 05.2.3)">
+            <DropdownItem
+              label="Reserve Racks, Bulk & Buffers"
+              checked={visibility.reserveStorage}
+              onClick={() => onToggleVisibility('reserveStorage')}
+            />
+            <DropdownItem
+              label="Forklift / AMR / Pedestrian Lanes"
+              checked={visibility.reserveTrafficLanes}
+              onClick={() => onToggleVisibility('reserveTrafficLanes')}
+            />
+            <DropdownItem
+              label="Replenishment Links (Z04->L00/L01/L02)"
+              checked={visibility.reserveReplenishmentFlows}
+              onClick={() => onToggleVisibility('reserveReplenishmentFlows')}
+            />
+          </DropdownSection>
+          <DropdownDivider />
+          <DropdownSection title="Z03 Outbound Operations (Stage 05.2.4)">
+            <DropdownItem
+              label="Outbound Streams & Shipping Docks"
+              checked={visibility.outboundOperations}
+              onClick={() => onToggleVisibility('outboundOperations')}
+            />
+            <DropdownItem
+              label="Fulfillment Flow Lines (L00/L01/L02)"
+              checked={visibility.outboundStreams}
+              onClick={() => onToggleVisibility('outboundStreams')}
+            />
+            <DropdownItem
+              label="Exception Diversion Pathways"
+              checked={visibility.outboundExceptions}
+              onClick={() => onToggleVisibility('outboundExceptions')}
+            />
+          </DropdownSection>
+          <DropdownDivider />
+          <DropdownSection title="Vertical Material Transport (Stage 05.2.5)">
+            <DropdownItem
+              label="Vertical Lifts, Shafts & Transfers"
+              checked={visibility.verticalTransport}
+              onClick={() => onToggleVisibility('verticalTransport')}
+            />
+            <DropdownItem
+              label="Lift Maintenance Envelopes"
+              checked={visibility.verticalMaintenanceEnvelopes}
+              onClick={() => onToggleVisibility('verticalMaintenanceEnvelopes')}
+            />
+          </DropdownSection>
+          <DropdownDivider />
+
           <DropdownSection title="Planning & Operations">
+            {onFitFacility && (
+              <DropdownItem
+                label="Fit Complete Facility (Z01–Z05)"
+                onClick={() => {
+                  onFitFacility();
+                  closeMenu();
+                }}
+              />
+            )}
             <DropdownItem
               label="Master Facility Layout Editor"
               checked={layoutEditorOpen}
-              detail="500k sq ft/floor zone architect"
+              detail="500k sq ft/floor Z02 zoning architect"
               onClick={() => {
                 onToggleLayoutEditor();
                 closeMenu();
@@ -419,7 +601,7 @@ export function ViewportToolbar({
               }}
             />
             <DropdownItem
-              label="Engineering & Zoning Audit"
+              label="Footprint Assumptions & Area Audit"
               detail="Open Inspector Engineering tab"
               onClick={() => {
                 onOpenEngineeringTab();
@@ -428,7 +610,7 @@ export function ViewportToolbar({
             />
           </DropdownSection>
           <DropdownDivider />
-          <DropdownSection title="Navigation Layout Mode">
+          <DropdownSection title="Z02 Navigation & Zoning Overlay">
             <ToggleGroup<NavigationLayoutMode>
               mode="single"
               columns={2}
@@ -441,29 +623,30 @@ export function ViewportToolbar({
               value={navigationLayoutMode}
               onChange={onChangeNavigationLayoutMode}
             />
+            <div style={{ marginTop: 6 }}>
+              <DropdownItem
+                label="Core 3D Zoning Overlay"
+                checked={visibility.facilityZones}
+                onClick={() => onToggleVisibility('facilityZones')}
+              />
+              <DropdownItem
+                label="Core Zone Borders"
+                checked={showZoneBoundaries}
+                onClick={onToggleZoneBoundaries}
+              />
+              <DropdownItem
+                label="Core Zone Labels"
+                checked={showZoneNames && visibility.zoneLabels}
+                onClick={() => {
+                  if (!visibility.zoneLabels) {
+                    onToggleVisibility('zoneLabels');
+                  } else {
+                    onToggleZoneNames();
+                  }
+                }}
+              />
+            </div>
           </DropdownSection>
-          <DropdownDivider />
-          <DropdownItem
-            label="3D Zoning Overlay"
-            checked={visibility.facilityZones}
-            onClick={() => onToggleVisibility('facilityZones')}
-          />
-          <DropdownItem
-            label="Zone Borders"
-            checked={showZoneBoundaries}
-            onClick={onToggleZoneBoundaries}
-          />
-          <DropdownItem
-            label="Zone Labels"
-            checked={showZoneNames && visibility.zoneLabels}
-            onClick={() => {
-              if (!visibility.zoneLabels) {
-                onToggleVisibility('zoneLabels');
-              } else {
-                onToggleZoneNames();
-              }
-            }}
-          />
         </DropdownMenu>
 
         <DropdownMenu
@@ -472,7 +655,7 @@ export function ViewportToolbar({
           onToggle={() => toggleMenu('display')}
           onClose={closeMenu}
           align="right"
-          widthPx={330}
+          widthPx={338}
         >
           <DropdownSection title="Structural Layers">
             <ToggleGroup<keyof VisibilityState>
@@ -498,12 +681,12 @@ export function ViewportToolbar({
             />
           </DropdownSection>
           <DropdownDivider />
-          <DropdownSection title="Reference & Overlays">
+          <DropdownSection title="Reference & Building Envelope">
             <ToggleGroup<keyof VisibilityState>
               mode="multiple"
               columns={3}
               compact={true}
-              ariaLabel="Reference Layer Visibility"
+              ariaLabel="Reference and Envelope Layer Visibility"
               options={REFERENCE_LAYER_OPTIONS}
               activeIds={visibility}
               onToggle={onToggleVisibility}

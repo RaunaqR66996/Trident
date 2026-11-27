@@ -102,3 +102,87 @@ Capacities explicitly separate **Planning Targets (Pre-Clearance)** from **Model
 ## 7. Induction & Outbound Station Throughputs (Unchanged Conceptual Placeholders)
 - **Induction (`inductionStationLibrary.ts`):** `L00` `45 pallets/hr`, `L01` `180 cases/hr`, `L02` `420 eaches/hr` — operator ergonomics & conveyor accumulation deferred to Stage 05+ discrete-event simulation.
 - **Outbound (`outboundStationLibrary.ts`):** `L00` `50 pallets/hr`, `L01` `220 cases/hr`, `L02` `540 eaches/hr` (`12` default Put-Wall cubbies) — SKU velocity/wave simulation deferred to Stage 05+.
+
+---
+
+## 8. Stage 05.2.1 Master Facility Footprint & Wing Architecture Assumptions (`src/facility/masterFacilityModel.ts`)
+**Status of All 10 Items (`FAC-01`–`FAC-10`):** `PRELIMINARY_CONCEPTUAL_ASSUMPTION` (`certificationClaimed: false`). Stored as configurable parameters in `MasterFacilityAssumptionsConfig`.
+
+| Code | Category | Parameter | Default Preliminary Assumption | Source / Configurable Field |
+| :---: | :--- | :--- | :--- | :--- |
+| `FAC-01` | Dimensions | `Z01` North Inbound Operations Depth | `180 ft` × `1,000 ft` (`180,000 sq ft` ground) | `northInboundDepthFt` (`80–350 ft`) |
+| `FAC-02` | Dimensions | `Z02` Central Automation Core (Preserved) | `1,000 × 500 ft × 3` levels (`1,500,000 sq ft` gross, locked at `(0,0,0)`) | `buildingConfig.ts` (immutable core) |
+| `FAC-03` | Dimensions | `Z03` South Outbound Operations Depth | `180 ft` × `1,000 ft` (`180,000 sq ft` ground) | `southOutboundDepthFt` (`80–350 ft`) |
+| `FAC-04` | Dimensions | `Z04` West Reserve Storage Width | `220 ft` × `860 ft` (`189,200 sq ft` ground) | `westReserveWidthFt` (`80–400 ft`) |
+| `FAC-05` | Dimensions | `Z05` East Administration & Support Width | `140 ft` × `860 ft` × `2` levels (`240,800 sq ft` gross) | `eastAdminWidthFt` (`60–300 ft`) |
+| `FAC-06` | Heights & Envelope | Wing Clear Heights & Roof Framing Depth | `Z01/Z03`: `36 ft` clear; `Z04`: `40 ft` clear; `Z05`: `14+14 ft`; Wing roof framing: `4.0 ft` | `inboundClearHeightFt`, `reserveClearHeightFt`, `wingRoofStructureDepthFt` |
+| `FAC-07` | Heights & Envelope | Exterior & Interior Wall Thicknesses | Exterior insulated wall: `1.25 ft`; Interior rated separation wall: `1.00 ft` | `exteriorWallThicknessFt`, `interiorWallThicknessFt` |
+| `FAC-08` | Area Accounting | Preliminary Usable & Allocated Factors | Wing Usable `88–95%`; Wing Allocated `80–88%` (`Z02` synced to live Stage 05.0 schedule) | `computeWingAreaMetrics()` |
+| `FAC-09` | Structural Interface | High-Bay / Low-Bay Separation Joints | `8` demising interface walls (`TRD-IF-*`) with seismic slip joint & portal allowances | `masterFacilityModel.ts` `interfaces` |
+| `FAC-10` | Dimensions | Extended Foundation & Site Grading Apron | `6.0 ft` foundation overhang + `110.0 ft` perimeter truck/fire grading pad (`1,360 × 860 ft` envelope) | `foundationOverhangFt`, `sitePaddingFt` |
+
+---
+
+## 9. Stage 05.2.2 North Inbound Operations Assumptions (`src/inbound/inboundOperationsModel.ts`)
+**Status of All 6 Items (`INB-01`–`INB-06`):** `PRELIMINARY_CONCEPTUAL_ASSUMPTION` (`certificationClaimed: false`). Configurable live in Inspector (`Engineering` tab -> `Inbound Operations (Z01 · 05.2.2)`).
+
+| Code | Parameter | Preliminary Assumption | Notes / Configurable Field |
+| :---: | :--- | :--- | :--- |
+| `INB-01` | Dock Doors & Levelers | `24` bays (`9×10 ft` doors, `7×8 ft` @ `40,000 lbs` hydraulic levelers, `54 ft` exterior stalls) | `dockDoorCount` (`8–36`) split across A (`48%`), B (`27%`), C (`25%`) |
+| `INB-02` | Pathway A (`L00` Pallets) | `90 plt/hr` · `6` staging lanes (`96` plt) · `48` plt `L00` buffer (`32.0 min`) | `pathwayAPalletsPerHr`, `bufferL00CapacityPallets`, `palletStagingLaneCount` |
+| `INB-03` | Pathway B (`L01` Cases) | `720 cs/hr` · `2` robotic depalletizers · `320` cs incline buffer (`26.7 min`) | `pathwayBCasesPerHr`, `bufferL01CapacityCases`, `depalletizerCount` |
+| `INB-04` | Pathway C (`L02` Units/Totes) | `1,800 u/hr` · `NPI-01` (`180 SKUs/hr`) · `480` tote spiral buffer (`16.0 min`) | `pathwayCUnitsPerHr`, `bufferL02CapacityTotes` |
+| `INB-05` | Verification & Exception Hold | Barcode, LPN, DWS, Lot #, Serial #, COO, Expiration + `20`-plt Damaged + `24`-bin Quarantine | Enforced across `LPN`, `DWS`, `NPI`, `QA`, `DMG`, and `QRN` workstations |
+| `INB-06` | MHE & Service Envelopes | `~14–15 ft` MHE spines, `~6 ft` separated pedestrian walk, `5.0 ft` service envelope | `mheMainAisleWidthFt`, `defaultMaintenanceClearanceFt` |
+
+---
+
+## 10. Stage 05.2.3 — Z04 Reserve Storage & Replenishment Preliminary Assumptions (Conceptual Only)
+
+All metrics inside Z04 West Reserve Storage (`TRD-Z04`) are **preliminary conceptual planning assumptions** (`isVerifiedLoadBearingCapacity: false`, `isVerifiedOperationalCapacity: false`) and must undergo structural slab/rack seismic certification and operational simulation before construction release.
+
+| ID | System / Parameter | Preliminary Modeled Value | Configuration Field / Notes |
+| --- | --- | --- | --- |
+| `RES-01` | Z04 Reserve Envelope | `220 ft × 860 ft` (`189,200 sq ft`), `40 ft` clear height | Dynamic clamping preserves bounds & 0 overlaps down to `80 ft` width |
+| `RES-02` | Parametric Rack Baseline | `4 rows` · `10 bays/row` · `5 levels` · `2 pos/level` · `6.5 ft` beam step | `rackRows`, `baysPerRow`, `storageLevels`, `positionsPerLevel`, `rackDepth` |
+| `RES-03` | Unit Load & Envelope | GMA `4.0 × 3.33 × 5.0 ft` + `0.35W / 0.50D / 0.50H ft` flue/clearance · `2,200 lb` assumed pallet | `palletDimensionsFt`, `loadEnvelopeFt` (preliminary load only) |
+| `RES-04` | MHE Aisle Classes | `12.0 ft` Counterbalance · `10.5 ft` Reach Truck · `6.5 ft` VNA Turret | `aisleType` (governs parametric rack bank fitting) |
+| `RES-05` | Fill & SKU Mix Assumptions | `78%` fill · `35% A / 25% B / 18% C / 12% Seasonal / 10% Oversized` · `48 cs/plt × 12 u/cs` | `rackFillPct`, `skuAllocation`, excludes `TRD-Z04-BLK-EMP` from inventory mass |
+| `RES-06` | Separated Traffic Corridors | Disjoint `FORKLIFT`, `AMR` (`TRD-Z04-COR-AMR-EAST`), and `PEDESTRIAN` (`4–5 ft` perimeter) lanes | Enforced `trafficOverlapCount === 0` invariant |
+| `RES-07` | Core Replenishment Links | `TRD-Z04-BUF-L00` (`+0 ft`), `BUF-L01` (`+27 ft` VRC), `BUF-L02` (`+54 ft` VRC) -> `Z02` | Est. `42 / 36 / 28` plt/hr conceptual interface sizing |
+
+---
+
+## 11. Stage 05.2.4 — Z03 Outbound Fulfillment & Shipping Preliminary Assumptions (Conceptual Only)
+
+All cycle times, nominal throughput capacities (`88%` OEE factor), and dock dispatch counts inside Z03 South Outbound Operations (`TRD-Z03`) are **preliminary planning assumptions** (`isVerifiedOperationalThroughput: false`).
+
+| ID | Stream / Subsystem | Preliminary Modeled Value | Configuration Field / Notes |
+| --- | --- | --- | --- |
+| `OUT-01` | Stream A (Full Pallet -> FTL) | `95 plt/hr` demand · `L00` extraction -> ID -> Weight/Dim -> Wrap -> SSCC-18 -> Staging | `streamAPalletsPerHr`, `ftlBufferCapacityPallets` (`64` plt) |
+| `OUT-02` | Stream B (Case -> LTL) | `840 cs/hr` demand · `L01 (+27 ft)` decline -> Shoe Sorter -> Consolidation -> Robotic Palletizer -> Opt -> Stability -> Wrap/Label -> LTL Staging | `streamBCasesPerHr`, `ltlBufferCapacityPallets` (`56` plt) |
+| `OUT-03` | Stream C (Each -> Parcel) | `2,100 pcl/hr` demand · `L02 (+54 ft)` decline -> Consol -> Carton Sel -> Erector -> Void Fill -> Checkweigh -> Seal -> Label -> Sorter -> Parcel Staging | `streamCParcelsPerHr`, `parcelBufferCapacityCartons` (`600` ctns) |
+| `OUT-04` | Configurable Shipping Docks | `8` FTL + `8` LTL + `8` Parcel (`24` default, `2–14` each) · `6` carrier/staging lanes per mode | `ftlDockCount`, `ltlDockCount`, `parcelDockCount` |
+| `OUT-05` | Exception Hospital Spurs | `2.5%` diversion rate -> `TRD-Z03-EXC-W` (`Damaged/Wt/Barcode`) & `TRD-Z03-EXC-E` (`Qty/Incomplete`) | `exceptionDiversionPct`, all 5 diversion triggers modeled |
+| `OUT-06` | Custody Traceability | Continuous tracking from `TRD-Z02`/`Z04` origin slot to `SSCC-18` / carrier tracking & dock ID | Verified programmatically via `allTraceabilityChainsContinuous` |
+| `OUT-07` | Z03 Geometric Flexibility | `1,000 ft × 180 ft` default (`36 ft` clear height); scales safely down to `80 ft` Z03 depth | Enforced `zeroAssetOverlaps === true` & `allWithinZ03Bounds === true` |
+| `OUT-08` | Outbound Traffic Separation | Dedicated MHE dock cross-aisle (`0.79–0.835D`) & apron pedestrian walkway (`0.84–0.865D`) | Disjoint from Stream A/B/C machinery and Band 5 dock aprons |
+
+---
+
+## 12. Stage 05.2.5 — Vertical Material Transportation Preliminary Assumptions (Unfinalized)
+
+Lift counts (`8` Baseline / `10` High-Throughput CVC / `12` N+1 Redundant) and queueing utilization metrics across **`L00 (+0 ft)`**, **`L01 (+27 ft)`**, and **`L02 (+54 ft)`** are **preliminary assumptions (`isLiftCountFinalized: false`)** until final wave peak throughput modeling establishes required vertical transport capacity.
+
+| ID | Subsystem / Attribute | Preliminary Modeled Assumption | Configuration / Verification |
+| --- | --- | --- | --- |
+| `VMT-01` | Connected Floor Datums | `L00 (+0 ft)` <-> `L01 (+27 ft)` <-> `L02 (+54 ft)` (`27 ft` & `54 ft` travel) | Synced directly to `framework.firstFloorFflFt` & `secondFloorFflFt` |
+| `VMT-02` | Seven-Category Library | VRC (`3.5k lb`), Pallet Lift (`4k lb`), Carton Lift (`110 lb`), Tote Lift (`85 lb`), CVC (`1,800 u/hr`), Transfer Conveyor, Service Lift (`6k lb`) | All 7 instantiated cleanly across presets |
+| `VMT-03` | Inbound/Outbound Split | Inbound shafts on North bays `M13`/`M18` (`Z < 0`); Outbound shafts on South bays `M33`/`M38` (`Z > 0`); Service Lift in `M25` | `validation.inboundOutboundSeparated === true` |
+| `VMT-04` | Cross-Floor Alignment | Identical X/Z shaft footprints across `L00/L01/L02` slabs; `4.5 ft` default maintenance envelope | `maxAlignmentDeviationFt <= 0.1 ft` & `zeroColumnClashes === true` |
+| `VMT-05` | Availability & Speed | `97.0%` baseline availability override · `75–125%` speed scale · `50–200%` buffer scale | Adjustable in `Vertical Transport (L00–L02 · 05.2.5)` |
+| `VMT-06` | Downtime Resilience | Evaluated against `single_inbound_lift_out`, `single_outbound_lift_out`, `pallet_vrc_maintenance`, `dual_peak_degraded` | `presetComparisons` scores saturation (`FAIL`/`DEGRADED`/`PASS`) |
+| `VMT-07` | Lift Count Lockout | Lift counts are NOT finalized until fulfillment simulation establishes verified wave capacity | `summary.isLiftCountFinalized: false` enforced |
+
+
+

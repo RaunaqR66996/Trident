@@ -554,3 +554,66 @@ export function createSteelDeckTexture(
   texture.repeat.set(repeatX, repeatY);
   return texture;
 }
+
+/**
+ * Generates a crisp architectural North compass rose & facility orientation indicator.
+ */
+export function createCompassRoseTexture(): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  if (ctx) {
+    ctx.clearRect(0, 0, size, size);
+    const c = size / 2;
+    const r = size * 0.42;
+
+    ctx.beginPath();
+    ctx.arc(c, c, r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+    ctx.fill();
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = '#0f172a';
+    ctx.stroke();
+
+    // Inner crosshair circle
+    ctx.beginPath();
+    ctx.arc(c, c, r * 0.62, 0, Math.PI * 2);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#94a3b8';
+    ctx.stroke();
+
+    // North arrow pointer (-Z is UP on plan plane rotated -PI/2)
+    ctx.beginPath();
+    ctx.moveTo(c, c - r * 0.78);
+    ctx.lineTo(c - 34, c + 12);
+    ctx.lineTo(c, c - 14);
+    ctx.closePath();
+    ctx.fillStyle = '#0284c7';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(c, c - r * 0.78);
+    ctx.lineTo(c + 34, c + 12);
+    ctx.lineTo(c, c - 14);
+    ctx.closePath();
+    ctx.fillStyle = '#0f172a';
+    ctx.fill();
+
+    ctx.font = '800 54px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#0284c7';
+    ctx.fillText('N', c, c - r - 24);
+
+    ctx.font = '700 32px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillStyle = '#475569';
+    ctx.fillText('S', c, c + r + 24);
+    ctx.fillText('E', c + r + 24, c);
+    ctx.fillText('W', c - r - 24, c);
+  }
+
+  return finalizeCanvasTexture(canvas);
+}

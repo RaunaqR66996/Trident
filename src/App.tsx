@@ -99,6 +99,10 @@ import {
 } from './components/ui/RightInspectorSidebar';
 import { RIGHT_SIDEBAR_DEFAULT_WIDTH } from './components/ui/SidebarPrimitives';
 import { ColumnInspector } from './components/ui/ColumnInspector';
+import { InboundAssetInspector } from './components/ui/InboundAssetInspector';
+import { ReserveAssetInspector } from './components/ui/ReserveAssetInspector';
+import { OutboundAssetInspector } from './components/ui/OutboundAssetInspector';
+import { VerticalTransportInspector } from './components/ui/VerticalTransportInspector';
 import { NodeInspector } from './components/ui/NodeInspector';
 import { StructuralInspector } from './components/ui/StructuralInspector';
 import { FramingComparisonPanel } from './components/ui/FramingComparisonPanel';
@@ -109,6 +113,36 @@ import { FacilityLayoutEditor } from './components/ui/FacilityLayoutEditor';
 import { buildStructuralValidationRegister } from './model/structuralValidationRegister';
 import { createDefaultMasterZoningConfig } from './zoning/facilityZoningDefaults';
 import { analyzeMasterFacilityZoning } from './zoning/facilityZoningEngine';
+import type {
+  FitScopeMode,
+  MacroZoneSelection,
+  MasterFacilityAssumptionsConfig,
+  PrimaryZoneId,
+  ZoneVisibilityMap,
+} from './facility/masterFacilityTypes';
+import {
+  DEFAULT_MASTER_FACILITY_ASSUMPTIONS,
+  DEFAULT_ZONE_VISIBILITY,
+  buildMasterFacilityModel,
+} from './facility/masterFacilityModel';
+import type { InboundOperationsConfig } from './inbound/inboundOperationsTypes';
+import {
+  DEFAULT_INBOUND_OPERATIONS_CONFIG,
+  buildInboundOperationsModel,
+} from './inbound/inboundOperationsModel';
+import type { ReserveStorageConfig } from './reserve/reserveStorageTypes';
+import {
+  DEFAULT_RESERVE_STORAGE_CONFIG,
+  buildReserveStorageModel,
+} from './reserve/reserveStorageModel';
+import type { OutboundOperationsConfig } from './outbound/outboundOperationsTypes';
+import {
+  DEFAULT_OUTBOUND_OPERATIONS_CONFIG,
+  buildOutboundOperationsModel,
+} from './outbound/outboundOperationsModel';
+import type { VerticalTransportConfig } from './vertical/verticalTransportTypes';
+import { DEFAULT_VERTICAL_TRANSPORT_CONFIG } from './vertical/verticalTransportLibrary';
+import { buildVerticalTransportModel } from './vertical/verticalTransportModel';
 import type {
   MasterFacilityZoningConfig,
   SavedZoningPreset,
@@ -188,11 +222,30 @@ export function App() {
     deployedCharging: true,
     facilityZones: true,
     zoneLabels: true,
+    exteriorWalls: true,
+    interiorWalls: true,
+    roofs: false,
+    orientationIndicator: true,
+    inboundOperations: true,
+    inboundPathways: true,
+    inboundMaintenanceEnvelopes: false,
+    reserveStorage: true,
+    reserveReplenishmentFlows: true,
+    reserveTrafficLanes: true,
+    outboundOperations: true,
+    outboundStreams: true,
+    outboundExceptions: true,
+    verticalTransport: true,
+    verticalMaintenanceEnvelopes: false,
   });
 
   const [selectedColumnId, setSelectedColumnId] = useState<string | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+  const [selectedInboundAssetId, setSelectedInboundAssetId] = useState<string | null>(null);
+  const [selectedReserveBlockId, setSelectedReserveBlockId] = useState<string | null>(null);
+  const [selectedOutboundAssetId, setSelectedOutboundAssetId] = useState<string | null>(null);
+  const [selectedVerticalAssetId, setSelectedVerticalAssetId] = useState<string | null>(null);
 
   const [explorerOpen, setExplorerOpen] = useState(false);
   const [framingOpen, setFramingOpen] = useState(false);
@@ -218,6 +271,24 @@ export function App() {
   );
   const [zoningConfig, setZoningConfig] = useState<MasterFacilityZoningConfig>(() =>
     createDefaultMasterZoningConfig(),
+  );
+  const [masterAssumptions, setMasterAssumptions] = useState<MasterFacilityAssumptionsConfig>(
+    DEFAULT_MASTER_FACILITY_ASSUMPTIONS,
+  );
+  const [zoneVisibility, setZoneVisibility] = useState<ZoneVisibilityMap>(DEFAULT_ZONE_VISIBILITY);
+  const [selectedMacroZone, setSelectedMacroZone] = useState<MacroZoneSelection>('ALL_FACILITY');
+  const [fitScope, setFitScope] = useState<FitScopeMode>('facility');
+  const [inboundConfig, setInboundConfig] = useState<InboundOperationsConfig>(
+    DEFAULT_INBOUND_OPERATIONS_CONFIG,
+  );
+  const [reserveConfig, setReserveConfig] = useState<ReserveStorageConfig>(
+    DEFAULT_RESERVE_STORAGE_CONFIG,
+  );
+  const [outboundConfig, setOutboundConfig] = useState<OutboundOperationsConfig>(
+    DEFAULT_OUTBOUND_OPERATIONS_CONFIG,
+  );
+  const [verticalConfig, setVerticalConfig] = useState<VerticalTransportConfig>(
+    DEFAULT_VERTICAL_TRANSPORT_CONFIG,
   );
   const [layoutEditorOpen, setLayoutEditorOpen] = useState(false);
   const [layoutFloorId, setLayoutFloorId] = useState<FloorLevelId>('L00');
@@ -483,6 +554,77 @@ export function App() {
     () => analyzeMasterFacilityZoning(zoningConfig, floorFields),
     [zoningConfig, floorFields],
   );
+  const masterFacility = useMemo(
+    () => buildMasterFacilityModel(model, framework, zoningAnalysis, masterAssumptions),
+    [model, framework, zoningAnalysis, masterAssumptions],
+  );
+  const inboundOperations = useMemo(
+    () => buildInboundOperationsModel(masterFacility.zoneById.Z01, inboundConfig),
+    [masterFacility.zoneById.Z01, inboundConfig],
+  );
+  const reserveStorage = useMemo(() => {
+    const z04 = masterFacility.zoneById.Z04;
+    return buildReserveStorageModel(z04.worldBounds, z04.clearHeightFt, reserveConfig);
+  }, [masterFacility.zoneById.Z04, reserveConfig]);
+  const outboundOperations = useMemo(
+    () => buildOutboundOperationsModel(masterFacility.zoneById.Z03, outboundConfig),
+    [masterFacility.zoneById.Z03, outboundConfig],
+  );
+  const verticalTransport = useMemo(
+    () =>
+      buildVerticalTransportModel(model, framework, verticalConfig, {
+        inboundPalletsPerHr: inboundOperations.config.pathwayAPalletsPerHr,
+        inboundCasesPerHr: inboundOperations.config.pathwayBCasesPerHr,
+        inboundUnitsPerHr: inboundOperations.config.pathwayCUnitsPerHr,
+        outboundPalletsPerHr: outboundOperations.config.streamAPalletsPerHr,
+        outboundCasesPerHr: outboundOperations.config.streamBCasesPerHr,
+        outboundParcelsPerHr: outboundOperations.config.streamCParcelsPerHr,
+      }),
+    [model, framework, verticalConfig, inboundOperations.config, outboundOperations.config],
+  );
+
+  const handleUpdateInboundConfig = useCallback((patch: Partial<InboundOperationsConfig>) => {
+    setInboundConfig((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleResetInboundConfig = useCallback(() => {
+    setInboundConfig(DEFAULT_INBOUND_OPERATIONS_CONFIG);
+  }, []);
+
+  const handleUpdateReserveConfig = useCallback((patch: Partial<ReserveStorageConfig>) => {
+    setReserveConfig((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleResetReserveConfig = useCallback(() => {
+    setReserveConfig(DEFAULT_RESERVE_STORAGE_CONFIG);
+  }, []);
+
+  const handleUpdateOutboundConfig = useCallback((patch: Partial<OutboundOperationsConfig>) => {
+    setOutboundConfig((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleResetOutboundConfig = useCallback(() => {
+    setOutboundConfig(DEFAULT_OUTBOUND_OPERATIONS_CONFIG);
+  }, []);
+
+  const handleUpdateVerticalConfig = useCallback((patch: Partial<VerticalTransportConfig>) => {
+    setVerticalConfig((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleResetVerticalConfig = useCallback(() => {
+    setVerticalConfig(DEFAULT_VERTICAL_TRANSPORT_CONFIG);
+  }, []);
+
+  const handleUpdateMasterAssumptions = useCallback(
+    (patch: Partial<MasterFacilityAssumptionsConfig>) => {
+      setMasterAssumptions((prev) => ({ ...prev, ...patch }));
+    },
+    [],
+  );
+
+  const handleResetMasterAssumptions = useCallback(() => {
+    setMasterAssumptions(DEFAULT_MASTER_FACILITY_ASSUMPTIONS);
+  }, []);
 
   const persistPresets = useCallback((next: SavedZoningPreset[]) => {
     setSavedZoningPresets(next);
@@ -610,11 +752,35 @@ export function App() {
     return framework.memberById.get(selectedMemberId) ?? null;
   }, [framework, selectedMemberId]);
 
+  const activeSelectedInboundAsset = useMemo(() => {
+    if (!selectedInboundAssetId) return null;
+    return inboundOperations.assetById.get(selectedInboundAssetId) ?? null;
+  }, [inboundOperations, selectedInboundAssetId]);
+
+  const activeSelectedReserveBlock = useMemo(() => {
+    if (!selectedReserveBlockId) return null;
+    return reserveStorage.blockById[selectedReserveBlockId] ?? null;
+  }, [reserveStorage, selectedReserveBlockId]);
+
+  const activeSelectedOutboundAsset = useMemo(() => {
+    if (!selectedOutboundAssetId) return null;
+    return outboundOperations.assetById.get(selectedOutboundAssetId) ?? null;
+  }, [outboundOperations, selectedOutboundAssetId]);
+
+  const activeSelectedVerticalAsset = useMemo(() => {
+    if (!selectedVerticalAssetId) return null;
+    return verticalTransport.assetById.get(selectedVerticalAssetId) ?? null;
+  }, [verticalTransport, selectedVerticalAssetId]);
+
   const handleSelectColumn = useCallback((columnId: string | null) => {
     setSelectedColumnId(columnId);
     if (columnId !== null) {
       setSelectedNodeId(null);
       setSelectedMemberId(null);
+      setSelectedInboundAssetId(null);
+      setSelectedReserveBlockId(null);
+      setSelectedOutboundAssetId(null);
+      setSelectedVerticalAssetId(null);
     }
   }, []);
 
@@ -623,6 +789,10 @@ export function App() {
     if (nodeId !== null) {
       setSelectedColumnId(null);
       setSelectedMemberId(null);
+      setSelectedInboundAssetId(null);
+      setSelectedReserveBlockId(null);
+      setSelectedOutboundAssetId(null);
+      setSelectedVerticalAssetId(null);
     }
   }, []);
 
@@ -631,11 +801,96 @@ export function App() {
     if (memberId !== null) {
       setSelectedColumnId(null);
       setSelectedNodeId(null);
+      setSelectedInboundAssetId(null);
+      setSelectedReserveBlockId(null);
+      setSelectedOutboundAssetId(null);
+      setSelectedVerticalAssetId(null);
     }
+  }, []);
+
+  const handleSelectInboundAsset = useCallback((assetId: string | null) => {
+    setSelectedInboundAssetId(assetId);
+    if (assetId !== null) {
+      setSelectedColumnId(null);
+      setSelectedNodeId(null);
+      setSelectedMemberId(null);
+      setSelectedReserveBlockId(null);
+      setSelectedOutboundAssetId(null);
+      setSelectedVerticalAssetId(null);
+    }
+  }, []);
+
+  const handleFocusInboundAsset = useCallback((assetId: string) => {
+    setFocusRequest((prev) => ({
+      kind: 'inbound_asset',
+      id: assetId,
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
+  }, []);
+
+  const handleSelectReserveBlock = useCallback((blockId: string | null) => {
+    setSelectedReserveBlockId(blockId);
+    if (blockId !== null) {
+      setSelectedColumnId(null);
+      setSelectedNodeId(null);
+      setSelectedMemberId(null);
+      setSelectedInboundAssetId(null);
+      setSelectedOutboundAssetId(null);
+      setSelectedVerticalAssetId(null);
+    }
+  }, []);
+
+  const handleFocusReserveBlock = useCallback((blockId: string) => {
+    setFocusRequest((prev) => ({
+      kind: 'reserve_block',
+      id: blockId,
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
+  }, []);
+
+  const handleSelectOutboundAsset = useCallback((assetId: string | null) => {
+    setSelectedOutboundAssetId(assetId);
+    if (assetId !== null) {
+      setSelectedColumnId(null);
+      setSelectedNodeId(null);
+      setSelectedMemberId(null);
+      setSelectedInboundAssetId(null);
+      setSelectedReserveBlockId(null);
+      setSelectedVerticalAssetId(null);
+    }
+  }, []);
+
+  const handleFocusOutboundAsset = useCallback((assetId: string) => {
+    setFocusRequest((prev) => ({
+      kind: 'outbound_asset',
+      id: assetId,
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
+  }, []);
+
+  const handleSelectVerticalAsset = useCallback((assetId: string | null) => {
+    setSelectedVerticalAssetId(assetId);
+    if (assetId !== null) {
+      setSelectedColumnId(null);
+      setSelectedNodeId(null);
+      setSelectedMemberId(null);
+      setSelectedInboundAssetId(null);
+      setSelectedReserveBlockId(null);
+      setSelectedOutboundAssetId(null);
+    }
+  }, []);
+
+  const handleFocusVerticalAsset = useCallback((assetId: string) => {
+    setFocusRequest((prev) => ({
+      kind: 'vertical_asset',
+      id: assetId,
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
   }, []);
 
   const handleSelectFloor = useCallback((floor: SelectedFloor) => {
     setSelectedFloor(floor);
+    setFitScope('section');
     setViewPreset((prev) => (prev === 'exploded' ? 'isometric' : prev));
     setFitCounter((c) => c + 1);
   }, []);
@@ -656,11 +911,37 @@ export function App() {
   }, []);
 
   const handleFitSection = useCallback(() => {
+    setFitScope('section');
     setViewPreset((prev) => (prev === 'exploded' || prev === 'walkthrough' ? 'isometric' : prev));
     setFitCounter((c) => c + 1);
   }, []);
 
+  const handleFitFacility = useCallback(() => {
+    setSelectedMacroZone('ALL_FACILITY');
+    setFitScope('facility');
+    setSelectedFloor('ALL');
+    setSectionSelection({ mode: 'entire', selectedSections: [], selectedBayId: null });
+    setViewPreset((prev) => (prev === 'exploded' || prev === 'walkthrough' ? 'isometric' : prev));
+    setFitCounter((c) => c + 1);
+  }, []);
+
+  const handleSelectMacroZone = useCallback((zone: MacroZoneSelection) => {
+    setSelectedMacroZone(zone);
+    setFitScope('facility');
+    if (zone !== 'ALL_FACILITY') {
+      setZoneVisibility((prev) => (prev[zone] ? prev : { ...prev, [zone]: true }));
+    }
+    setViewPreset((prev) => (prev === 'exploded' || prev === 'walkthrough' ? 'isometric' : prev));
+    setFitCounter((c) => c + 1);
+  }, []);
+
+  const handleToggleZoneVisibility = useCallback((zoneId: PrimaryZoneId) => {
+    setZoneVisibility((prev) => ({ ...prev, [zoneId]: !prev[zoneId] }));
+  }, []);
+
   const handleResetView = useCallback(() => {
+    setSelectedMacroZone('ALL_FACILITY');
+    setFitScope('facility');
     setSelectedFloor('ALL');
     setSectionSelection({ mode: 'entire', selectedSections: [], selectedBayId: null });
     setClipping({
@@ -1012,6 +1293,10 @@ export function App() {
         setSelectedColumnId(null);
         setSelectedNodeId(null);
         setSelectedMemberId(null);
+        setSelectedInboundAssetId(null);
+        setSelectedReserveBlockId(null);
+        setSelectedOutboundAssetId(null);
+        setSelectedVerticalAssetId(null);
         if (!pinnedPanels.explorer) setExplorerOpen(false);
         if (!pinnedPanels.framing) setFramingOpen(false);
         if (!pinnedPanels.modules) setModulesOpen(false);
@@ -1050,6 +1335,23 @@ export function App() {
       <div className="viewport-canvas-wrap">
         <TridentScene
           model={model}
+          masterFacility={masterFacility}
+          zoneVisibility={zoneVisibility}
+          selectedMacroZone={selectedMacroZone}
+          fitScope={fitScope}
+          onSelectMacroZone={handleSelectMacroZone}
+          inboundOperations={inboundOperations}
+          selectedInboundAssetId={selectedInboundAssetId}
+          onSelectInboundAsset={handleSelectInboundAsset}
+          reserveStorage={reserveStorage}
+          selectedReserveBlockId={selectedReserveBlockId}
+          onSelectReserveBlock={handleSelectReserveBlock}
+          outboundOperations={outboundOperations}
+          selectedOutboundAssetId={selectedOutboundAssetId}
+          onSelectOutboundAsset={handleSelectOutboundAsset}
+          verticalTransport={verticalTransport}
+          selectedVerticalAssetId={selectedVerticalAssetId}
+          onSelectVerticalAsset={handleSelectVerticalAsset}
           floorFields={floorFields}
           framework={framework}
           explorerSelection={explorerSelection}
@@ -1098,6 +1400,8 @@ export function App() {
             projectBar={<HeaderOverlay model={model} framework={framework} />}
             viewPreset={viewPreset}
             selectedFloor={selectedFloor}
+            selectedMacroZone={selectedMacroZone}
+            zoneVisibility={zoneVisibility}
             framingMode={config.framework.framingMode}
             navigationLayoutMode={config.navigation.layoutMode}
             deploymentScope={deploymentConfig.scope}
@@ -1123,6 +1427,9 @@ export function App() {
               handleSelectViewPreset(preset);
             }}
             onSelectFloor={handleSelectFloor}
+            onSelectMacroZone={handleSelectMacroZone}
+            onToggleZoneVisibility={handleToggleZoneVisibility}
+            onFitFacility={handleFitFacility}
             onFitSection={handleFitSection}
             onResetView={handleResetView}
             onChangeFramingMode={handleChangeFramingMode}
@@ -1437,7 +1744,10 @@ export function App() {
           slabControls={slabControls}
           isExplodedDetail={viewPreset === 'exploded'}
           onSelectFloor={handleSelectFloor}
-          onUpdateSectionSelection={setSectionSelection}
+          onUpdateSectionSelection={(updater) => {
+            setFitScope('section');
+            setSectionSelection(updater);
+          }}
           onUpdateClipping={setClipping}
           onUpdateSlabControls={setSlabControls}
           onFitSection={handleFitSection}
@@ -1460,6 +1770,21 @@ export function App() {
         deployment={facilityDeployment}
         structuralRegister={structuralRegister}
         zoningAnalysis={zoningAnalysis}
+        masterFacility={masterFacility}
+        onUpdateMasterAssumptions={handleUpdateMasterAssumptions}
+        onResetMasterAssumptions={handleResetMasterAssumptions}
+        inboundOperations={inboundOperations}
+        onUpdateInboundConfig={handleUpdateInboundConfig}
+        onResetInboundConfig={handleResetInboundConfig}
+        reserveStorage={reserveStorage}
+        onUpdateReserveConfig={handleUpdateReserveConfig}
+        onResetReserveConfig={handleResetReserveConfig}
+        outboundOperations={outboundOperations}
+        onUpdateOutboundConfig={handleUpdateOutboundConfig}
+        onResetOutboundConfig={handleResetOutboundConfig}
+        verticalTransport={verticalTransport}
+        onUpdateVerticalConfig={handleUpdateVerticalConfig}
+        onResetVerticalConfig={handleResetVerticalConfig}
         onOpenLayoutEditor={() => setLayoutEditorOpen(true)}
         onChangeScope={(scope) => setDeploymentConfig((prev) => ({ ...prev, scope }))}
         onToggleLoadedRacks={() =>
@@ -1528,6 +1853,47 @@ export function App() {
             }}
             onFocusNode={handleFocusNode}
             onClose={() => setSelectedNodeId(null)}
+          />
+        )}
+
+        {activeSelectedInboundAsset && (
+          <InboundAssetInspector
+            asset={activeSelectedInboundAsset}
+            onSelectAsset={(id) => {
+              handleSelectInboundAsset(id);
+              handleFocusInboundAsset(id);
+            }}
+            onFocusAsset={handleFocusInboundAsset}
+            onClose={() => setSelectedInboundAssetId(null)}
+          />
+        )}
+
+        {activeSelectedReserveBlock && (
+          <ReserveAssetInspector
+            block={activeSelectedReserveBlock}
+            onFocusBlock={handleFocusReserveBlock}
+            onClose={() => setSelectedReserveBlockId(null)}
+          />
+        )}
+
+        {activeSelectedOutboundAsset && (
+          <OutboundAssetInspector
+            asset={activeSelectedOutboundAsset}
+            outboundOperations={outboundOperations}
+            onSelectAsset={(id) => {
+              handleSelectOutboundAsset(id);
+              handleFocusOutboundAsset(id);
+            }}
+            onFocusAsset={handleFocusOutboundAsset}
+            onClose={() => setSelectedOutboundAssetId(null)}
+          />
+        )}
+
+        {activeSelectedVerticalAsset && (
+          <VerticalTransportInspector
+            asset={activeSelectedVerticalAsset}
+            onFocusAsset={handleFocusVerticalAsset}
+            onClose={() => setSelectedVerticalAssetId(null)}
           />
         )}
       </div>
@@ -1616,6 +1982,8 @@ export function App() {
         projectionMode={projectionMode}
         deployment={facilityDeployment}
         zoningAnalysis={zoningAnalysis}
+        masterFacility={masterFacility}
+        selectedMacroZone={selectedMacroZone}
         telemetry={telemetry}
         inspectorOpen={rightSidebarOpen && !rightSidebarCollapsed}
         onOpenPerformanceTab={() => {

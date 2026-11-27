@@ -10,6 +10,26 @@ import type {
   GraphicsSettings,
   RendererTelemetrySnapshot,
 } from '../../types/rendering';
+import type {
+  MasterFacilityAssumptionsConfig,
+  MasterFacilityData,
+} from '../../facility/masterFacilityTypes';
+import type {
+  InboundOperationsConfig,
+  InboundOperationsData,
+} from '../../inbound/inboundOperationsTypes';
+import type {
+  ReserveStorageConfig,
+  ReserveStorageModel,
+} from '../../reserve/reserveStorageTypes';
+import type {
+  OutboundOperationsConfig,
+  OutboundOperationsData,
+} from '../../outbound/outboundOperationsTypes';
+import type {
+  VerticalTransportConfig,
+  VerticalTransportModel,
+} from '../../vertical/verticalTransportTypes';
 import type { FloorLevelId } from '../../types/viewport';
 import type { MasterZoningAnalysis } from '../../zoning/facilityZoningTypes';
 import { EngineeringInspectorTab } from './EngineeringInspectorTab';
@@ -38,6 +58,21 @@ interface RightInspectorSidebarProps {
   deployment: FacilityDeploymentData;
   structuralRegister: StructuralValidationRegister;
   zoningAnalysis?: MasterZoningAnalysis;
+  masterFacility?: MasterFacilityData;
+  onUpdateMasterAssumptions?: (patch: Partial<MasterFacilityAssumptionsConfig>) => void;
+  onResetMasterAssumptions?: () => void;
+  inboundOperations?: InboundOperationsData;
+  onUpdateInboundConfig?: (patch: Partial<InboundOperationsConfig>) => void;
+  onResetInboundConfig?: () => void;
+  reserveStorage?: ReserveStorageModel;
+  onUpdateReserveConfig?: (patch: Partial<ReserveStorageConfig>) => void;
+  onResetReserveConfig?: () => void;
+  outboundOperations?: OutboundOperationsData;
+  onUpdateOutboundConfig?: (patch: Partial<OutboundOperationsConfig>) => void;
+  onResetOutboundConfig?: () => void;
+  verticalTransport?: VerticalTransportModel;
+  onUpdateVerticalConfig?: (patch: Partial<VerticalTransportConfig>) => void;
+  onResetVerticalConfig?: () => void;
   onOpenLayoutEditor?: () => void;
   onChangeScope: (scope: DeploymentScope) => void;
   onToggleLoadedRacks: () => void;
@@ -73,6 +108,21 @@ export function RightInspectorSidebar({
   deployment,
   structuralRegister,
   zoningAnalysis,
+  masterFacility,
+  onUpdateMasterAssumptions,
+  onResetMasterAssumptions,
+  inboundOperations,
+  onUpdateInboundConfig,
+  onResetInboundConfig,
+  reserveStorage,
+  onUpdateReserveConfig,
+  onResetReserveConfig,
+  outboundOperations,
+  onUpdateOutboundConfig,
+  onResetOutboundConfig,
+  verticalTransport,
+  onUpdateVerticalConfig,
+  onResetVerticalConfig,
   onOpenLayoutEditor,
   onChangeScope,
   onToggleLoadedRacks,
@@ -265,6 +315,21 @@ export function RightInspectorSidebar({
             deployment={deployment}
             structuralRegister={structuralRegister}
             zoningAnalysis={zoningAnalysis}
+            masterFacility={masterFacility}
+            onUpdateMasterAssumptions={onUpdateMasterAssumptions}
+            onResetMasterAssumptions={onResetMasterAssumptions}
+            inboundOperations={inboundOperations}
+            onUpdateInboundConfig={onUpdateInboundConfig}
+            onResetInboundConfig={onResetInboundConfig}
+            reserveStorage={reserveStorage}
+            onUpdateReserveConfig={onUpdateReserveConfig}
+            onResetReserveConfig={onResetReserveConfig}
+            outboundOperations={outboundOperations}
+            onUpdateOutboundConfig={onUpdateOutboundConfig}
+            onResetOutboundConfig={onResetOutboundConfig}
+            verticalTransport={verticalTransport}
+            onUpdateVerticalConfig={onUpdateVerticalConfig}
+            onResetVerticalConfig={onResetVerticalConfig}
             onOpenLayoutEditor={onOpenLayoutEditor}
           />
         )}

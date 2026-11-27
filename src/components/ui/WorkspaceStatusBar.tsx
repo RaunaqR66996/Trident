@@ -1,5 +1,9 @@
 import { FRAMING_SYSTEM_META } from '../../config/buildingConfig';
 import type { FacilityDeploymentData } from '../../equipment/facilityDeploymentTypes';
+import type {
+  MacroZoneSelection,
+  MasterFacilityData,
+} from '../../facility/masterFacilityTypes';
 import type { ExplorerSelectionResult } from '../../model/explorerModel';
 import type { StructuralFrameworkData } from '../../model/structuralFramework';
 import type { RendererTelemetrySnapshot } from '../../types/rendering';
@@ -13,6 +17,8 @@ interface WorkspaceStatusBarProps {
   projectionMode: ProjectionMode;
   deployment: FacilityDeploymentData;
   zoningAnalysis: MasterZoningAnalysis;
+  masterFacility?: MasterFacilityData;
+  selectedMacroZone?: MacroZoneSelection;
   telemetry: RendererTelemetrySnapshot;
   inspectorOpen: boolean;
   onOpenPerformanceTab: () => void;
@@ -30,7 +36,7 @@ const VIEW_LABELS: Record<ViewPreset, string> = {
   equipment: 'EQUIP LIB',
 };
 
-/** Thin bottom engineering status bar displaying live model, zoning, and GPU metrics. */
+/** Thin bottom engineering status bar displaying live facility, core, zoning, and GPU metrics. */
 export function WorkspaceStatusBar({
   framework,
   explorerSelection,
@@ -38,6 +44,8 @@ export function WorkspaceStatusBar({
   projectionMode,
   deployment,
   zoningAnalysis,
+  masterFacility,
+  selectedMacroZone = 'ALL_FACILITY',
   telemetry,
   inspectorOpen,
   onOpenPerformanceTab,
@@ -49,6 +57,13 @@ export function WorkspaceStatusBar({
       ? '3-System'
       : FRAMING_SYSTEM_META[framework.framingMode].shortCode;
 
+  const macroZoneSummary =
+    masterFacility && selectedMacroZone !== 'ALL_FACILITY'
+      ? `${selectedMacroZone} · ${masterFacility.zoneById[selectedMacroZone].areaMetrics.grossAreaSqFt.toLocaleString()} sq ft`
+      : masterFacility
+        ? `Z01–Z05 · ${masterFacility.totals.grossAreaSqFt.toLocaleString()} sq ft`
+        : null;
+
   return (
     <footer
       className="cad-statusbar"
@@ -56,8 +71,18 @@ export function WorkspaceStatusBar({
       aria-label="Live Engineering Status Bar"
     >
       <div className="cad-status-left">
-        <span className="cad-status-seg" title="Active Floor and Section">
-          <span className="cad-status-k">Floor</span>
+        {macroZoneSummary && (
+          <>
+            <span className="cad-status-seg" title="Active Master Facility Footprint">
+              <span className="cad-status-k">DC</span>
+              <strong className="mono">{macroZoneSummary}</strong>
+            </span>
+            <span className="cad-status-sep" aria-hidden="true" />
+          </>
+        )}
+
+        <span className="cad-status-seg" title="Active Core Floor and Section">
+          <span className="cad-status-k">Core</span>
           <strong className="mono">
             {metrics.floorTitle} · {metrics.selectionLabel}
           </strong>
@@ -65,7 +90,7 @@ export function WorkspaceStatusBar({
 
         <span className="cad-status-sep" aria-hidden="true" />
 
-        <span className="cad-status-seg" title="Visible Area, Bays, and Columns">
+        <span className="cad-status-seg cad-status-hide-md" title="Core Visible Area, Bays, and Columns">
           <span className="cad-status-k">Scope</span>
           <strong className="mono">
             {metrics.grossAreaSqFt.toLocaleString()} sq ft · {metrics.bayCount} Bays ·{' '}
@@ -73,7 +98,7 @@ export function WorkspaceStatusBar({
           </strong>
         </span>
 
-        <span className="cad-status-sep" aria-hidden="true" />
+        <span className="cad-status-sep cad-status-hide-md" aria-hidden="true" />
 
         <span className="cad-status-seg" title="Active Navigation Nodes">
           <span className="cad-status-k">Grid</span>
@@ -93,10 +118,14 @@ export function WorkspaceStatusBar({
           type="button"
           className="cad-status-btn"
           onClick={onOpenEngineeringTab}
-          title="Open Engineering & Zoning tab in Inspector"
+          title="Open Engineering & Master Footprint tab in Inspector"
         >
           <span
-            className={`cad-status-dot ${zoningAnalysis.allFloorsValid ? 'ok' : 'warn'}`}
+            className={`cad-status-dot ${
+              zoningAnalysis.allFloorsValid && (!masterFacility || masterFacility.validation.allValid)
+                ? 'ok'
+                : 'warn'
+            }`}
             aria-hidden="true"
           />
           <span className="mono">

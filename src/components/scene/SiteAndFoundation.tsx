@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import type { MasterFacilityData } from '../../facility/masterFacilityTypes';
 import type { AutomationModuleData } from '../../model/automationField';
 import type { StructuralModelData } from '../../model/structuralModel';
 import {
@@ -11,6 +12,7 @@ import type { FloorLevelId } from '../../types/viewport';
 
 interface SiteAndFoundationProps {
   model: StructuralModelData;
+  masterFacility?: MasterFacilityData;
   activeFloorIds: readonly FloorLevelId[];
   activeModules: readonly AutomationModuleData[];
   isEntireFloor: boolean;
@@ -22,6 +24,7 @@ interface SiteAndFoundationProps {
 
 export const SiteAndFoundation = memo(function SiteAndFoundation({
   model,
+  masterFacility,
   activeFloorIds,
   activeModules,
   isEntireFloor,
@@ -44,32 +47,53 @@ export const SiteAndFoundation = memo(function SiteAndFoundation({
   const halfFoundL = foundationLength / 2;
   const halfFoundW = foundationWidth / 2;
 
-  const siteLength = lengthFt + foundation.sitePlanePaddingFt * 2;
-  const siteWidth = widthFt + foundation.sitePlanePaddingFt * 2;
-  const halfSiteL = siteLength / 2;
-  const halfSiteW = siteWidth / 2;
+  const siteBounds = masterFacility
+    ? masterFacility.siteBounds
+    : {
+        minX: -halfLength - foundation.sitePlanePaddingFt,
+        maxX: halfLength + foundation.sitePlanePaddingFt,
+        minZ: -halfWidth - foundation.sitePlanePaddingFt,
+        maxZ: halfWidth + foundation.sitePlanePaddingFt,
+      };
+  const outerFoundBounds = masterFacility
+    ? masterFacility.foundationBounds
+    : {
+        minX: -halfFoundL,
+        maxX: halfFoundL,
+        minZ: -halfFoundW,
+        maxZ: halfFoundW,
+      };
 
   const unitBoxGeometry = useMemo(() => getSharedUnitBox(), []);
   const concreteTexture = useMemo(() => getSharedConcreteTexture(), []);
 
   const siteGeometry = useMemo(() => {
     const outer = new THREE.Shape();
-    outer.moveTo(-halfSiteL, -halfSiteW);
-    outer.lineTo(halfSiteL, -halfSiteW);
-    outer.lineTo(halfSiteL, halfSiteW);
-    outer.lineTo(-halfSiteL, halfSiteW);
+    outer.moveTo(siteBounds.minX, -siteBounds.maxZ);
+    outer.lineTo(siteBounds.maxX, -siteBounds.maxZ);
+    outer.lineTo(siteBounds.maxX, -siteBounds.minZ);
+    outer.lineTo(siteBounds.minX, -siteBounds.minZ);
     outer.closePath();
 
     const cutout = new THREE.Path();
-    cutout.moveTo(-halfFoundL, -halfFoundW);
-    cutout.lineTo(-halfFoundL, halfFoundW);
-    cutout.lineTo(halfFoundL, halfFoundW);
-    cutout.lineTo(halfFoundL, -halfFoundW);
+    cutout.moveTo(outerFoundBounds.minX, -outerFoundBounds.maxZ);
+    cutout.lineTo(outerFoundBounds.minX, -outerFoundBounds.minZ);
+    cutout.lineTo(outerFoundBounds.maxX, -outerFoundBounds.minZ);
+    cutout.lineTo(outerFoundBounds.maxX, -outerFoundBounds.maxZ);
     cutout.closePath();
     outer.holes.push(cutout);
 
     return new THREE.ShapeGeometry(outer);
-  }, [halfSiteL, halfSiteW, halfFoundL, halfFoundW]);
+  }, [
+    siteBounds.minX,
+    siteBounds.maxX,
+    siteBounds.minZ,
+    siteBounds.maxZ,
+    outerFoundBounds.minX,
+    outerFoundBounds.maxX,
+    outerFoundBounds.minZ,
+    outerFoundBounds.maxZ,
+  ]);
 
   const slabEdgesGeometry = useMemo(() => {
     const box = new THREE.BoxGeometry(lengthFt, foundation.slabThicknessFt, widthFt);
@@ -102,15 +126,17 @@ export const SiteAndFoundation = memo(function SiteAndFoundation({
 
   const datumLineObject = useMemo(() => {
     const pad = 16;
-    const x = halfFoundL + pad;
-    const z = halfFoundW + pad;
+    const xMin = outerFoundBounds.minX - pad;
+    const xMax = outerFoundBounds.maxX + pad;
+    const zMin = outerFoundBounds.minZ - pad;
+    const zMax = outerFoundBounds.maxZ + pad;
     const y = datumFt + 0.02;
     const pts = [
-      new THREE.Vector3(-x, y, -z),
-      new THREE.Vector3(x, y, -z),
-      new THREE.Vector3(x, y, z),
-      new THREE.Vector3(-x, y, z),
-      new THREE.Vector3(-x, y, -z),
+      new THREE.Vector3(xMin, y, zMin),
+      new THREE.Vector3(xMax, y, zMin),
+      new THREE.Vector3(xMax, y, zMax),
+      new THREE.Vector3(xMin, y, zMax),
+      new THREE.Vector3(xMin, y, zMin),
     ];
     const geom = new THREE.BufferGeometry().setFromPoints(pts);
     const mat = new THREE.LineDashedMaterial({
@@ -122,18 +148,24 @@ export const SiteAndFoundation = memo(function SiteAndFoundation({
     line.computeLineDistances();
     line.raycast = NOOP_RAYCAST;
     return line;
-  }, [datumFt, halfFoundL, halfFoundW]);
+  }, [
+    datumFt,
+    outerFoundBounds.minX,
+    outerFoundBounds.maxX,
+    outerFoundBounds.minZ,
+    outerFoundBounds.maxZ,
+  ]);
 
   const siteBorderGeometry = useMemo(() => {
     const y = bottomOfSlabFt + 0.02;
     const pts = [
-      new THREE.Vector3(-halfSiteL, y, -halfSiteW),
-      new THREE.Vector3(halfSiteL, y, -halfSiteW),
-      new THREE.Vector3(halfSiteL, y, halfSiteW),
-      new THREE.Vector3(-halfSiteL, y, halfSiteW),
+      new THREE.Vector3(siteBounds.minX, y, siteBounds.minZ),
+      new THREE.Vector3(siteBounds.maxX, y, siteBounds.minZ),
+      new THREE.Vector3(siteBounds.maxX, y, siteBounds.maxZ),
+      new THREE.Vector3(siteBounds.minX, y, siteBounds.maxZ),
     ];
     return new THREE.BufferGeometry().setFromPoints(pts);
-  }, [bottomOfSlabFt, halfSiteL, halfSiteW]);
+  }, [bottomOfSlabFt, siteBounds.minX, siteBounds.maxX, siteBounds.minZ, siteBounds.maxZ]);
 
   const isTransparent = slabOpacity < 0.99;
 

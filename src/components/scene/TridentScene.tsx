@@ -24,6 +24,18 @@ import type {
   OutboundStationModel,
 } from '../../equipment/outboundStationTypes';
 import type { FacilityDeploymentData } from '../../equipment/facilityDeploymentTypes';
+import type {
+  FitScopeMode,
+  MacroZoneSelection,
+  MasterFacilityData,
+  PrimaryZoneId,
+  ZoneVisibilityMap,
+} from '../../facility/masterFacilityTypes';
+import { DEFAULT_ZONE_VISIBILITY } from '../../facility/masterFacilityModel';
+import type { InboundOperationsData } from '../../inbound/inboundOperationsTypes';
+import type { OutboundOperationsData } from '../../outbound/outboundOperationsTypes';
+import type { ReserveStorageModel } from '../../reserve/reserveStorageTypes';
+import type { VerticalTransportModel } from '../../vertical/verticalTransportTypes';
 import type { MasterFacilityZoningConfig } from '../../zoning/facilityZoningTypes';
 import type {
   EquipmentLodPreviewMode,
@@ -55,9 +67,14 @@ import { ChargingMaintenanceStage } from './ChargingMaintenanceStage';
 import { EquipmentLibraryStage } from './EquipmentLibraryStage';
 import { FacilityEquipmentLayer } from './FacilityEquipmentLayer';
 import { FacilityZoningLayer } from './FacilityZoningLayer';
+import { InboundOperationsLayer } from './InboundOperationsLayer';
 import { InductionStationStage } from './InductionStationStage';
+import { MasterFacilityEnvelopeLayer } from './MasterFacilityEnvelopeLayer';
+import { OutboundOperationsLayer } from './OutboundOperationsLayer';
 import { OutboundStationStage } from './OutboundStationStage';
+import { ReserveStorageLayer } from './ReserveStorageLayer';
 import { RobotInspectionStage } from './RobotInspectionStage';
+import { VerticalTransportLayer } from './VerticalTransportLayer';
 import { ExplodedFloorDetail } from './ExplodedFloorDetail';
 import { LoadPathLayer } from './LoadPathLayer';
 import { PerformanceProbe } from './PerformanceProbe';
@@ -113,6 +130,23 @@ export interface EquipmentViewerSceneState {
 
 interface TridentSceneProps {
   model: StructuralModelData;
+  masterFacility?: MasterFacilityData;
+  zoneVisibility?: ZoneVisibilityMap;
+  selectedMacroZone?: MacroZoneSelection;
+  fitScope?: FitScopeMode;
+  onSelectMacroZone?: (zoneId: PrimaryZoneId) => void;
+  inboundOperations?: InboundOperationsData;
+  selectedInboundAssetId?: string | null;
+  onSelectInboundAsset?: (assetId: string) => void;
+  reserveStorage?: ReserveStorageModel;
+  selectedReserveBlockId?: string | null;
+  onSelectReserveBlock?: (blockId: string) => void;
+  outboundOperations?: OutboundOperationsData;
+  selectedOutboundAssetId?: string | null;
+  onSelectOutboundAsset?: (assetId: string) => void;
+  verticalTransport?: VerticalTransportModel;
+  selectedVerticalAssetId?: string | null;
+  onSelectVerticalAsset?: (assetId: string) => void;
   floorFields: readonly AutomationFieldData[];
   framework: StructuralFrameworkData;
   explorerSelection: ExplorerSelectionResult;
@@ -147,6 +181,23 @@ interface TridentSceneProps {
 
 export const TridentScene = memo(function TridentScene({
   model,
+  masterFacility,
+  zoneVisibility = DEFAULT_ZONE_VISIBILITY,
+  selectedMacroZone = 'ALL_FACILITY',
+  fitScope = 'facility',
+  onSelectMacroZone,
+  inboundOperations,
+  selectedInboundAssetId = null,
+  onSelectInboundAsset,
+  reserveStorage,
+  selectedReserveBlockId = null,
+  onSelectReserveBlock,
+  outboundOperations,
+  selectedOutboundAssetId = null,
+  onSelectOutboundAsset,
+  verticalTransport,
+  selectedVerticalAssetId = null,
+  onSelectVerticalAsset,
   floorFields,
   framework,
   explorerSelection,
@@ -179,7 +230,12 @@ export const TridentScene = memo(function TridentScene({
   focusRequest,
 }: TridentSceneProps) {
   const lodTierRef = useRef<LodTier>('medium');
-  const shadowExtent = Math.max(model.config.building.lengthFt, model.config.building.widthFt) * 0.6;
+  const shadowExtent = masterFacility
+    ? Math.max(
+        masterFacility.coordinateSystem.totalLengthFt,
+        masterFacility.coordinateSystem.totalWidthFt,
+      ) * 0.62
+    : Math.max(model.config.building.lengthFt, model.config.building.widthFt) * 0.6;
   const shadowRes = graphics.shadowMapSize || 1024;
   const effectiveDpr = Math.max(
     0.5,
@@ -249,8 +305,8 @@ export const TridentScene = memo(function TridentScene({
     viewPreset === 'equipment'
       ? `${equipmentViewer.subMode}|${equipmentViewer.equipment.id}|${JSON.stringify(equipmentViewer.equipment.dimensions)}|${equipmentViewer.isRackInspectionMode}|${equipmentViewer.rackModel.family}|${JSON.stringify(equipmentViewer.rackModel.params)}|${equipmentViewer.showLoadedInventory}|${equipmentViewer.showDimensions}|${equipmentViewer.showBarcodeCellPad}|${equipmentViewer.lodPreview}|${equipmentViewer.rotationDeg}|${equipmentViewer.showFootprint}|${equipmentViewer.showTurningEnvelope}|${equipmentViewer.showDockingInterfaces}|${equipmentViewer.showCellGrid}|${equipmentViewer.pairTestActive}|${equipmentViewer.pairRobot.id}|${equipmentViewer.pairRack.id}|${equipmentViewer.pairDocked}|${equipmentViewer.amrRobot.key}|${JSON.stringify(equipmentViewer.amrRobot.params)}|${equipmentViewer.amrPairedRack.family}|${equipmentViewer.amrShowPairedRack}|${equipmentViewer.amrAnimationDemo}|${equipmentViewer.amrAnimationPlaying}|${equipmentViewer.amrManualLiftFraction}|${equipmentViewer.amrStatusMode}|${equipmentViewer.inductionStation.key}|${JSON.stringify(equipmentViewer.inductionStation.params)}|${equipmentViewer.inductionSequencePhase}|${equipmentViewer.inductionSequencePlaying}|${equipmentViewer.inductionShowBufferRacks}|${equipmentViewer.inductionShowSeparationZone}|${equipmentViewer.outboundStation.key}|${JSON.stringify(equipmentViewer.outboundStation.params)}|${equipmentViewer.outboundSequencePhase}|${equipmentViewer.outboundSequencePlaying}|${equipmentViewer.outboundShowSeparationZone}|${equipmentViewer.chargingMaintModel.key}|${JSON.stringify(equipmentViewer.chargingMaintModel.params)}|${equipmentViewer.chargingDemoPhase}|${equipmentViewer.chargingDemoPlaying}|${equipmentViewer.chargingShowSpareRobots}|${equipmentViewer.chargingShowHighwayZone}`
       : '';
-  const shadowDirtyKey = `${viewPreset}|${explorerSelection.activeFloorIds.join(',')}|${explorerSelection.activeModuleIds.size}|${floorOffsets.L01}|${floorOffsets.L02}|${visibility.columns}|${visibility.concreteSlabs}|${visibility.primaryGirders}|${visibility.secondaryBeams}|${visibility.trusses}|${visibility.deployedRacks}|${visibility.deployedRobots}|${visibility.deployedStations}|${visibility.deployedCharging}|${facilityDeployment.config.scope}|${facilityDeployment.config.showLoadedRacks}|${facilityDeployment.summary.racksByType.total}|${graphics.shadowsEnabled}|${shadowRes}|${slabControls.explodeFactor}|${eqDirtyKey}`;
-  const sceneDirtyKey = `${shadowDirtyKey}|${JSON.stringify(visibility)}|${JSON.stringify(clipping)}|${JSON.stringify(slabControls)}|${selectedColumnId}|${selectedNodeId}|${selectedMemberId}|${selectedZoneId}|${showZoneBoundaries}|${showZoneNames}|${zoningConfig.floors.L00.zones.length}:${zoningConfig.floors.L01.zones.length}:${zoningConfig.floors.L02.zones.length}|${graphics.lodBias}|${effectiveDpr}|${graphics.renderMode}|${lastRebuildMs}`;
+  const shadowDirtyKey = `${viewPreset}|${explorerSelection.activeFloorIds.join(',')}|${explorerSelection.activeModuleIds.size}|${floorOffsets.L01}|${floorOffsets.L02}|${visibility.columns}|${visibility.concreteSlabs}|${visibility.primaryGirders}|${visibility.secondaryBeams}|${visibility.trusses}|${visibility.exteriorWalls}|${visibility.interiorWalls}|${visibility.roofs}|${visibility.deployedRacks}|${visibility.deployedRobots}|${visibility.deployedStations}|${visibility.deployedCharging}|${facilityDeployment.config.scope}|${facilityDeployment.config.showLoadedRacks}|${facilityDeployment.summary.racksByType.total}|${graphics.shadowsEnabled}|${shadowRes}|${slabControls.explodeFactor}|${eqDirtyKey}`;
+  const sceneDirtyKey = `${shadowDirtyKey}|${JSON.stringify(visibility)}|${JSON.stringify(clipping)}|${JSON.stringify(slabControls)}|${JSON.stringify(zoneVisibility)}|${selectedMacroZone}|${fitScope}|${masterFacility?.totals.grossAreaSqFt ?? 0}|${inboundOperations?.summary.totalAssets ?? 0}|${selectedInboundAssetId ?? ''}|${reserveStorage?.summary.occupiedPositions ?? 0}|${reserveStorage?.blocks.length ?? 0}|${selectedReserveBlockId ?? ''}|${outboundOperations?.summary.totalAssets ?? 0}|${selectedOutboundAssetId ?? ''}|${verticalTransport?.summary.totalAssets ?? 0}|${verticalTransport?.config.activePreset ?? ''}|${verticalTransport?.config.downtimeScenario ?? ''}|${selectedVerticalAssetId ?? ''}|${selectedColumnId}|${selectedNodeId}|${selectedMemberId}|${selectedZoneId}|${showZoneBoundaries}|${showZoneNames}|${zoningConfig.floors.L00.zones.length}:${zoningConfig.floors.L01.zones.length}:${zoningConfig.floors.L02.zones.length}|${graphics.lodBias}|${effectiveDpr}|${graphics.renderMode}|${lastRebuildMs}`;
 
   return (
     <Canvas
@@ -309,6 +365,13 @@ export const TridentScene = memo(function TridentScene({
 
       <CameraRig
         model={model}
+        masterFacility={masterFacility}
+        inboundOperations={inboundOperations}
+        reserveStorage={reserveStorage}
+        outboundOperations={outboundOperations}
+        verticalTransport={verticalTransport}
+        selectedMacroZone={selectedMacroZone}
+        fitScope={fitScope}
         floorFields={floorFields}
         framework={framework}
         explorerSelection={explorerSelection}
@@ -421,6 +484,7 @@ export const TridentScene = memo(function TridentScene({
         <>
           <SiteAndFoundation
             model={model}
+            masterFacility={masterFacility}
             activeFloorIds={explorerSelection.activeFloorIds}
             activeModules={explorerSelection.activeModules}
             isEntireFloor={explorerSelection.isEntireFloor}
@@ -429,6 +493,80 @@ export const TridentScene = memo(function TridentScene({
             slabOpacity={slabControls.slabOpacity}
             shadowsEnabled={graphics.shadowsEnabled}
           />
+
+          {masterFacility && explorerSelection.isEntireFloor && (
+            <MasterFacilityEnvelopeLayer
+              masterFacility={masterFacility}
+              zoneVisibility={zoneVisibility}
+              selectedMacroZone={selectedMacroZone}
+              onSelectMacroZone={(zid) => onSelectMacroZone?.(zid)}
+              showGroundSlab={visibility.concreteSlabs && slabControls.showGroundSlab}
+              slabOpacity={slabControls.slabOpacity}
+              showExteriorWalls={visibility.exteriorWalls}
+              showInteriorWalls={visibility.interiorWalls}
+              showRoofs={visibility.roofs}
+              showDimensions={visibility.dimensions}
+              showOrientationIndicator={visibility.orientationIndicator}
+              clippingPlanes={clippingPlanes}
+              shadowsEnabled={graphics.shadowsEnabled}
+            />
+          )}
+
+          {inboundOperations && explorerSelection.isEntireFloor && (
+            <InboundOperationsLayer
+              inboundOperations={inboundOperations}
+              visible={visibility.inboundOperations}
+              z01Visible={zoneVisibility.Z01}
+              showPathways={visibility.inboundPathways}
+              showMaintenanceEnvelopes={visibility.inboundMaintenanceEnvelopes}
+              selectedAssetId={selectedInboundAssetId}
+              onSelectAsset={(id) => onSelectInboundAsset?.(id)}
+              clippingPlanes={clippingPlanes}
+              shadowsEnabled={graphics.shadowsEnabled}
+            />
+          )}
+
+          {reserveStorage && explorerSelection.isEntireFloor && (
+            <ReserveStorageLayer
+              reserveStorage={reserveStorage}
+              visible={visibility.reserveStorage}
+              z04Visible={zoneVisibility.Z04}
+              showTrafficLanes={visibility.reserveTrafficLanes}
+              showReplenishmentFlows={visibility.reserveReplenishmentFlows}
+              selectedBlockId={selectedReserveBlockId}
+              onSelectBlock={(id) => onSelectReserveBlock?.(id)}
+              clippingPlanes={clippingPlanes}
+              shadowsEnabled={graphics.shadowsEnabled}
+            />
+          )}
+
+          {outboundOperations && explorerSelection.isEntireFloor && (
+            <OutboundOperationsLayer
+              outboundOperations={outboundOperations}
+              visible={visibility.outboundOperations}
+              z03Visible={zoneVisibility.Z03}
+              showStreams={visibility.outboundStreams}
+              showExceptions={visibility.outboundExceptions}
+              selectedAssetId={selectedOutboundAssetId}
+              onSelectAsset={(id) => onSelectOutboundAsset?.(id)}
+              clippingPlanes={clippingPlanes}
+              shadowsEnabled={graphics.shadowsEnabled}
+            />
+          )}
+
+          {verticalTransport && explorerSelection.isEntireFloor && (
+            <VerticalTransportLayer
+              verticalTransport={verticalTransport}
+              floorOffsets={floorOffsets}
+              visible={visibility.verticalTransport}
+              z02Visible={zoneVisibility.Z02}
+              showMaintenanceEnvelopes={visibility.verticalMaintenanceEnvelopes}
+              selectedAssetId={selectedVerticalAssetId}
+              onSelectAsset={(id) => onSelectVerticalAsset?.(id)}
+              clippingPlanes={clippingPlanes}
+              shadowsEnabled={graphics.shadowsEnabled}
+            />
+          )}
 
           <StructuralGrid
             model={model}

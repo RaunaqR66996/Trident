@@ -108,6 +108,21 @@ function createWorkspaceFixture() {
     deployedCharging: true,
     facilityZones: true,
     zoneLabels: true,
+    exteriorWalls: true,
+    interiorWalls: true,
+    roofs: false,
+    orientationIndicator: true,
+    inboundOperations: true,
+    inboundPathways: true,
+    inboundMaintenanceEnvelopes: false,
+    reserveStorage: true,
+    reserveReplenishmentFlows: true,
+    reserveTrafficLanes: true,
+    outboundOperations: true,
+    outboundStreams: true,
+    outboundExceptions: true,
+    verticalTransport: true,
+    verticalMaintenanceEnvelopes: false,
   };
 
   return {

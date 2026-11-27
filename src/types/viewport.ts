@@ -75,4 +75,19 @@ export interface VisibilityState {
   deployedCharging: boolean;
   facilityZones: boolean;
   zoneLabels: boolean;
+  exteriorWalls: boolean;
+  interiorWalls: boolean;
+  roofs: boolean;
+  orientationIndicator: boolean;
+  inboundOperations: boolean;
+  inboundPathways: boolean;
+  inboundMaintenanceEnvelopes: boolean;
+  reserveStorage: boolean;
+  reserveReplenishmentFlows: boolean;
+  reserveTrafficLanes: boolean;
+  outboundOperations: boolean;
+  outboundStreams: boolean;
+  outboundExceptions: boolean;
+  verticalTransport: boolean;
+  verticalMaintenanceEnvelopes: boolean;
 }
