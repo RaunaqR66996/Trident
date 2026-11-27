@@ -36,7 +36,7 @@ const ALL_VISIBLE = {
   facilityZones: true,
   zoneLabels: true,
   exteriorWalls: true,
-  interiorWalls: true,
+  internalPartitions: false,
   roofs: false,
   orientationIndicator: true,
   inboundOperations: true,

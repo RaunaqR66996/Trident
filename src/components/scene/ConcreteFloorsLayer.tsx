@@ -26,6 +26,7 @@ interface ConcreteFloorsLayerProps {
   slabControls: SlabControlState;
   clippingPlanes: THREE.Plane[];
   shadowsEnabled: boolean;
+  floorOpacityOverrides?: Readonly<Partial<Record<'L01' | 'L02', number>>>;
 }
 
 function createSlabExtrudeGeometry(
@@ -277,6 +278,7 @@ export const ConcreteFloorsLayer = memo(function ConcreteFloorsLayer({
   slabControls,
   clippingPlanes,
   shadowsEnabled,
+  floorOpacityOverrides,
 }: ConcreteFloorsLayerProps) {
   const { building } = structuralModel.config;
 
@@ -284,45 +286,66 @@ export const ConcreteFloorsLayer = memo(function ConcreteFloorsLayer({
   const concreteTexture = useMemo(() => getSharedConcreteTexture(), []);
   const deckTexture = useMemo(() => getSharedSteelDeckTexture(), []);
 
-  const isTransparent = slabControls.slabOpacity < 0.99;
+  const l01Opacity = floorOpacityOverrides?.L01 ?? slabControls.slabOpacity;
+  const l02Opacity = floorOpacityOverrides?.L02 ?? slabControls.slabOpacity;
 
-  const concreteMaterial = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        map: concreteTexture,
-        color: '#dde3ea',
-        roughness: 0.72,
-        metalness: 0.04,
-        transparent: isTransparent,
-        opacity: slabControls.slabOpacity,
-        depthWrite: !isTransparent,
-        clippingPlanes,
-        clipShadows: true,
-        side: THREE.DoubleSide,
-      }),
-    [concreteTexture, isTransparent, slabControls.slabOpacity, clippingPlanes],
+  const makeConcreteMat = (opacity: number) => {
+    const isTrans = opacity < 0.99;
+    return new THREE.MeshStandardMaterial({
+      map: concreteTexture,
+      color: '#dde3ea',
+      roughness: 0.72,
+      metalness: 0.04,
+      transparent: isTrans,
+      opacity,
+      depthWrite: !isTrans,
+      clippingPlanes,
+      clipShadows: true,
+      side: THREE.DoubleSide,
+    });
+  };
+
+  const makeDeckMat = (opacity: number) => {
+    const isTrans = opacity < 0.99;
+    return new THREE.MeshStandardMaterial({
+      map: deckTexture,
+      color: '#8894a6',
+      roughness: 0.45,
+      metalness: 0.52,
+      transparent: isTrans,
+      opacity,
+      depthWrite: !isTrans,
+      clippingPlanes,
+      clipShadows: true,
+      side: THREE.DoubleSide,
+    });
+  };
+
+  const l01ConcreteMat = useMemo(
+    () => makeConcreteMat(l01Opacity),
+    [concreteTexture, l01Opacity, clippingPlanes],
   );
-
-  const deckMaterial = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        map: deckTexture,
-        color: '#8894a6',
-        roughness: 0.45,
-        metalness: 0.52,
-        clippingPlanes,
-        clipShadows: true,
-        side: THREE.DoubleSide,
-      }),
-    [deckTexture, clippingPlanes],
+  const l02ConcreteMat = useMemo(
+    () => makeConcreteMat(l02Opacity),
+    [concreteTexture, l02Opacity, clippingPlanes],
+  );
+  const l01DeckMat = useMemo(
+    () => makeDeckMat(l01Opacity),
+    [deckTexture, l01Opacity, clippingPlanes],
+  );
+  const l02DeckMat = useMemo(
+    () => makeDeckMat(l02Opacity),
+    [deckTexture, l02Opacity, clippingPlanes],
   );
 
   useEffect(() => {
     return () => {
-      concreteMaterial.dispose();
-      deckMaterial.dispose();
+      l01ConcreteMat.dispose();
+      l02ConcreteMat.dispose();
+      l01DeckMat.dispose();
+      l02DeckMat.dispose();
     };
-  }, [concreteMaterial, deckMaterial]);
+  }, [l01ConcreteMat, l02ConcreteMat, l01DeckMat, l02DeckMat]);
 
   const l01Slab = framework.floorSlabs.find((s) => s.floorId === 'L01');
   const l02Slab = framework.floorSlabs.find((s) => s.floorId === 'L02');
@@ -377,8 +400,8 @@ export const ConcreteFloorsLayer = memo(function ConcreteFloorsLayer({
             shafts={l01Shafts}
             showSlab={visibility.concreteSlabs && slabControls.showFirstFloorSlab}
             showDeck={showDeckGlobal}
-            concreteMaterial={concreteMaterial}
-            deckMaterial={deckMaterial}
+            concreteMaterial={l01ConcreteMat}
+            deckMaterial={l01DeckMat}
             shadowsEnabled={shadowsEnabled}
           />
         ) : (
@@ -390,8 +413,8 @@ export const ConcreteFloorsLayer = memo(function ConcreteFloorsLayer({
               showSlab={visibility.concreteSlabs && slabControls.showFirstFloorSlab}
               showDeck={showDeckGlobal}
               unitBoxGeometry={unitBoxGeometry}
-              concreteMaterial={concreteMaterial}
-              deckMaterial={deckMaterial}
+              concreteMaterial={l01ConcreteMat}
+              deckMaterial={l01DeckMat}
               shadowsEnabled={shadowsEnabled}
             />
             {l01Partition.extruded.map((m) => (
@@ -406,8 +429,8 @@ export const ConcreteFloorsLayer = memo(function ConcreteFloorsLayer({
                 shafts={l01Shafts}
                 showSlab={visibility.concreteSlabs && slabControls.showFirstFloorSlab}
                 showDeck={showDeckGlobal}
-                concreteMaterial={concreteMaterial}
-                deckMaterial={deckMaterial}
+                concreteMaterial={l01ConcreteMat}
+                deckMaterial={l01DeckMat}
                 shadowsEnabled={shadowsEnabled}
               />
             ))}
@@ -427,8 +450,8 @@ export const ConcreteFloorsLayer = memo(function ConcreteFloorsLayer({
             shafts={l02Shafts}
             showSlab={visibility.concreteSlabs && slabControls.showSecondFloorSlab}
             showDeck={showDeckGlobal}
-            concreteMaterial={concreteMaterial}
-            deckMaterial={deckMaterial}
+            concreteMaterial={l02ConcreteMat}
+            deckMaterial={l02DeckMat}
             shadowsEnabled={shadowsEnabled}
           />
         ) : (
@@ -440,8 +463,8 @@ export const ConcreteFloorsLayer = memo(function ConcreteFloorsLayer({
               showSlab={visibility.concreteSlabs && slabControls.showSecondFloorSlab}
               showDeck={showDeckGlobal}
               unitBoxGeometry={unitBoxGeometry}
-              concreteMaterial={concreteMaterial}
-              deckMaterial={deckMaterial}
+              concreteMaterial={l02ConcreteMat}
+              deckMaterial={l02DeckMat}
               shadowsEnabled={shadowsEnabled}
             />
             {l02Partition.extruded.map((m) => (
@@ -456,8 +479,8 @@ export const ConcreteFloorsLayer = memo(function ConcreteFloorsLayer({
                 shafts={l02Shafts}
                 showSlab={visibility.concreteSlabs && slabControls.showSecondFloorSlab}
                 showDeck={showDeckGlobal}
-                concreteMaterial={concreteMaterial}
-                deckMaterial={deckMaterial}
+                concreteMaterial={l02ConcreteMat}
+                deckMaterial={l02DeckMat}
                 shadowsEnabled={shadowsEnabled}
               />
             ))}

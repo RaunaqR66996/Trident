@@ -8,6 +8,7 @@ import type {
   MasterFacilityData,
   PrimaryZoneDefinition,
   PrimaryZoneId,
+  RetainedEnclosureDef,
   StructuralInterfaceDef,
   WorldBoundsFt,
   ZoneAreaMetrics,
@@ -681,14 +682,14 @@ export function buildMasterFacilityModel(
     Z05: z05Def,
   };
 
-  // Structural interfaces & fire-wall / transfer portals between contiguous zones
+  // Structural boundary joints & open-plan operational interfaces between contiguous zones
   const interfaces: readonly StructuralInterfaceDef[] = [
     {
       id: 'TRD-IF-Z01-Z02',
       fromZoneId: 'Z01',
       toZoneId: 'Z02',
       orientation: 'east_west',
-      label: 'North Inbound / Core Fire Separation & Conveyor Portal',
+      label: 'North Inbound / Core Open-Plan Boundary & Guarded Crossing',
       startWorld: [z02Bounds.minX, z02Bounds.minZ],
       endWorld: [z02Bounds.maxX, z02Bounds.minZ],
       wallHeightFt: z01RoofTopY,
@@ -696,14 +697,16 @@ export function buildMasterFacilityModel(
       portalCount: 5,
       portalWidthFt: 28,
       portalHeightFt: 16,
-      structuralNote: 'Expansion joint + 3-hr fire barrier along Z02 Grid Line A.',
+      openPlanByDefault: true,
+      demarcationStyle: 'painted_floor_and_guarding',
+      structuralNote: 'Open-plan floor boundary + roof step expansion joint along Z02 Grid Line A.',
     },
     {
       id: 'TRD-IF-Z02-Z03',
       fromZoneId: 'Z02',
       toZoneId: 'Z03',
       orientation: 'east_west',
-      label: 'Core / South Outbound Fire Separation & Dispatch Portals',
+      label: 'Core / South Outbound Open-Plan Dispatch Boundary',
       startWorld: [z02Bounds.minX, z02Bounds.maxZ],
       endWorld: [z02Bounds.maxX, z02Bounds.maxZ],
       wallHeightFt: z03RoofTopY,
@@ -711,14 +714,16 @@ export function buildMasterFacilityModel(
       portalCount: 5,
       portalWidthFt: 28,
       portalHeightFt: 16,
-      structuralNote: 'Expansion joint + 3-hr fire barrier along Z02 Grid Line F.',
+      openPlanByDefault: true,
+      demarcationStyle: 'painted_floor_and_guarding',
+      structuralNote: 'Open-plan floor boundary + roof step expansion joint along Z02 Grid Line F.',
     },
     {
       id: 'TRD-IF-Z04-Z01',
       fromZoneId: 'Z04',
       toZoneId: 'Z01',
       orientation: 'north_south',
-      label: 'West Reserve / North Inbound Forklift Transfer Wall',
+      label: 'West Reserve / North Inbound Open Transfer Aisle',
       startWorld: [z02Bounds.minX, z01Bounds.minZ],
       endWorld: [z02Bounds.minX, z02Bounds.minZ],
       wallHeightFt: z01RoofTopY,
@@ -726,14 +731,16 @@ export function buildMasterFacilityModel(
       portalCount: 2,
       portalWidthFt: 20,
       portalHeightFt: 16,
-      structuralNote: 'Direct receiving-to-reserve high-bay putaway portals.',
+      openPlanByDefault: true,
+      demarcationStyle: 'painted_floor_and_guarding',
+      structuralNote: 'Unobstructed receiving-to-reserve high-bay putaway crossing.',
     },
     {
       id: 'TRD-IF-Z04-Z02',
       fromZoneId: 'Z04',
       toZoneId: 'Z02',
       orientation: 'north_south',
-      label: 'West Reserve / Core Demising Wall along Grid 01',
+      label: 'West Reserve / Core Open-Plan Boundary along Grid 01',
       startWorld: [z02Bounds.minX, z02Bounds.minZ],
       endWorld: [z02Bounds.minX, z02Bounds.maxZ],
       wallHeightFt: z04RoofTopY,
@@ -741,14 +748,16 @@ export function buildMasterFacilityModel(
       portalCount: 3,
       portalWidthFt: 22,
       portalHeightFt: 16,
-      structuralNote: 'Seismic slip joint separating 40 ft high-bay roof from 72 ft Z02 steel frame.',
+      openPlanByDefault: true,
+      demarcationStyle: 'painted_floor_and_guarding',
+      structuralNote: 'Open warehouse floor boundary under seismic slip roof joint along Grid 01.',
     },
     {
       id: 'TRD-IF-Z04-Z03',
       fromZoneId: 'Z04',
       toZoneId: 'Z03',
       orientation: 'north_south',
-      label: 'West Reserve / South Outbound Staging Interface',
+      label: 'West Reserve / South Outbound Open Staging Crossing',
       startWorld: [z02Bounds.minX, z02Bounds.maxZ],
       endWorld: [z02Bounds.minX, z03Bounds.maxZ],
       wallHeightFt: z03RoofTopY,
@@ -756,14 +765,16 @@ export function buildMasterFacilityModel(
       portalCount: 2,
       portalWidthFt: 20,
       portalHeightFt: 16,
-      structuralNote: 'Bulk reserve pick-to-ship bypass portals.',
+      openPlanByDefault: true,
+      demarcationStyle: 'painted_floor_and_guarding',
+      structuralNote: 'Unobstructed bulk reserve pick-to-ship transfer crossing.',
     },
     {
       id: 'TRD-IF-Z01-Z05',
       fromZoneId: 'Z01',
       toZoneId: 'Z05',
       orientation: 'north_south',
-      label: 'North Inbound / East Admin & Electrical Core Wall',
+      label: 'North Inbound / East Admin Open Concourse Line',
       startWorld: [z02Bounds.maxX, z01Bounds.minZ],
       endWorld: [z02Bounds.maxX, z02Bounds.minZ],
       wallHeightFt: z05RoofTopY,
@@ -771,14 +782,16 @@ export function buildMasterFacilityModel(
       portalCount: 1,
       portalWidthFt: 10,
       portalHeightFt: 10,
-      structuralNote: 'Protected pedestrian & dock clerk vestibule.',
+      openPlanByDefault: true,
+      demarcationStyle: 'open_concourse_boundary',
+      structuralNote: 'Open pedestrian concourse flanking enclosed 2-hr fire-rated MEP switchgear room.',
     },
     {
       id: 'TRD-IF-Z02-Z05',
       fromZoneId: 'Z02',
       toZoneId: 'Z05',
       orientation: 'north_south',
-      label: 'Core / East Administration Egress & Utility Wall along Grid 11',
+      label: 'Core / East Administration Open Concourse along Grid 11',
       startWorld: [z02Bounds.maxX, z02Bounds.minZ],
       endWorld: [z02Bounds.maxX, z02Bounds.maxZ],
       wallHeightFt: z05RoofTopY,
@@ -786,14 +799,16 @@ export function buildMasterFacilityModel(
       portalCount: 2,
       portalWidthFt: 12,
       portalHeightFt: 10,
-      structuralNote: 'Rated acoustic/fire separation isolating non-AMR personnel suites.',
+      openPlanByDefault: true,
+      demarcationStyle: 'open_concourse_boundary',
+      structuralNote: 'Open N–S pedestrian promenade overlooking Z02 and accessing enclosed Z05 rooms.',
     },
     {
       id: 'TRD-IF-Z03-Z05',
       fromZoneId: 'Z03',
       toZoneId: 'Z05',
       orientation: 'north_south',
-      label: 'South Outbound / East Admin Shipping Office Wall',
+      label: 'South Outbound / East Admin Open Concourse Line',
       startWorld: [z02Bounds.maxX, z02Bounds.maxZ],
       endWorld: [z02Bounds.maxX, z03Bounds.maxZ],
       wallHeightFt: z05RoofTopY,
@@ -801,7 +816,106 @@ export function buildMasterFacilityModel(
       portalCount: 1,
       portalWidthFt: 10,
       portalHeightFt: 10,
-      structuralNote: 'Driver check-in window & shipping supervisor access.',
+      openPlanByDefault: true,
+      demarcationStyle: 'open_concourse_boundary',
+      structuralNote: 'Open pedestrian access between Outbound dock staging and Z05 welfare/shipping suite.',
+    },
+  ];
+
+  // Retained physical enclosures (required fire-rated MEP, enclosed Z05 rooms & L01 glazed Control Tower)
+  const z05RoomMaxX = z05Bounds.maxX - 10;
+  const z05MepMinX = Math.min(z05RoomMaxX - 24, z05Bounds.minX + 18);
+  const z05OfficeMinX = Math.min(z05RoomMaxX - 24, z05Bounds.minX + 30);
+  const z05TowerMinX = Math.min(z05RoomMaxX - 24, z05Bounds.minX + 6);
+  const retainedEnclosures: readonly RetainedEnclosureDef[] = [
+    {
+      id: 'TRD-ENC-MEP-FIRE',
+      zoneId: 'Z05',
+      floorId: 'L00',
+      kind: 'fire_rated_mep',
+      label: '2-Hr Fire-Rated Main Switchgear & Pump Room',
+      fireRatedHours: 2,
+      worldBounds: {
+        minX: z05MepMinX,
+        maxX: z05RoomMaxX,
+        minY: 0,
+        maxY: assumptions.adminLevel1ClearHeightFt,
+        minZ: z01Bounds.minZ + 18,
+        maxZ: z02Bounds.minZ - 18,
+      },
+      doorOpening: {
+        wall: 'west',
+        centerAlongFt: (z01Bounds.minZ + z02Bounds.minZ) / 2,
+        widthFt: 12,
+        heightFt: 10,
+      },
+    },
+    {
+      id: 'TRD-ENC-OPS-OFFICE',
+      zoneId: 'Z05',
+      floorId: 'L00',
+      kind: 'enclosed_office',
+      label: 'Operations Briefing & Engineering Office',
+      fireRatedHours: null,
+      worldBounds: {
+        minX: z05OfficeMinX,
+        maxX: z05RoomMaxX,
+        minY: 0,
+        maxY: assumptions.adminLevel1ClearHeightFt,
+        minZ: -215,
+        maxZ: -105,
+      },
+      doorOpening: {
+        wall: 'west',
+        centerAlongFt: -160,
+        widthFt: 14,
+        heightFt: 10,
+      },
+    },
+    {
+      id: 'TRD-ENC-WELFARE',
+      zoneId: 'Z05',
+      floorId: 'L00',
+      kind: 'enclosed_office',
+      label: 'Associate Breakroom, Lockers & Welfare Suite',
+      fireRatedHours: null,
+      worldBounds: {
+        minX: z05OfficeMinX,
+        maxX: z05RoomMaxX,
+        minY: 0,
+        maxY: assumptions.adminLevel1ClearHeightFt,
+        minZ: 105,
+        maxZ: 215,
+      },
+      doorOpening: {
+        wall: 'west',
+        centerAlongFt: 160,
+        widthFt: 14,
+        heightFt: 10,
+      },
+    },
+    {
+      id: 'TRD-ENC-CTRL-TOWER',
+      zoneId: 'Z05',
+      floorId: 'L01',
+      kind: 'glazed_control_tower',
+      label: 'L01 Automation Control Tower (Glazed Overlook)',
+      fireRatedHours: null,
+      worldBounds: {
+        minX: z05TowerMinX,
+        maxX: z05RoomMaxX,
+        minY: z05L01ElFt,
+        maxY: z05L01ElFt + assumptions.adminLevel2ClearHeightFt,
+        minZ: -75,
+        maxZ: 75,
+      },
+      doorOpening: {
+        wall: 'west',
+        centerAlongFt: 26,
+        widthFt: 14,
+        heightFt: 10,
+      },
+      hasGlazedOverlook: true,
     },
   ];
 
@@ -819,7 +933,7 @@ export function buildMasterFacilityModel(
     ),
   };
 
-  // Validate unique IDs across Facility, Building, Zones, Floors, Sections, OpAreas, and Interfaces
+  // Validate unique IDs across Facility, Building, Zones, Floors, Sections, OpAreas, Interfaces & Retained Enclosures
   const allIds: string[] = [FACILITY_ID, BUILDING_ID];
   for (const z of zones) {
     allIds.push(z.uniqueId);
@@ -829,6 +943,9 @@ export function buildMasterFacilityModel(
   }
   for (const iface of interfaces) {
     allIds.push(iface.id);
+  }
+  for (const enc of retainedEnclosures) {
+    allIds.push(enc.id);
   }
 
   const seenIds = new Set<string>();
@@ -878,6 +995,7 @@ export function buildMasterFacilityModel(
     totalSectionRecords: zones.reduce((acc, z) => acc + z.sections.length, 0),
     totalOperationalAreaRecords: zones.reduce((acc, z) => acc + z.operationalAreas.length, 0),
     totalInterfaceWalls: interfaces.length,
+    retainedEnclosureCount: retainedEnclosures.length,
     totalUniqueIdentifiers: seenIds.size,
     coreColumnsCount: structuralModel.columns.length,
     coreBaysPerFloor: structuralModel.baysX * structuralModel.baysY,
@@ -944,8 +1062,8 @@ export function buildMasterFacilityModel(
     {
       code: 'FAC-07',
       category: 'Heights & Envelope',
-      parameter: 'Exterior & Interior Separation Wall Thicknesses',
-      assumptionValue: `${assumptions.exteriorWallThicknessFt} ft insulated tilt/precast exterior; ${assumptions.interiorWallThicknessFt} ft interior rated partitions`,
+      parameter: 'Exterior Compound & Retained Enclosure Walls',
+      assumptionValue: `${assumptions.exteriorWallThicknessFt} ft insulated tilt/precast exterior perimeter; open-plan interior between Z01–Z05 with ${assumptions.interiorWallThicknessFt} ft fire-rated MEP & enclosed Z05 office partitions`,
       source: 'DEFAULT_MASTER_FACILITY_ASSUMPTIONS',
       status: 'PRELIMINARY_CONCEPTUAL_ASSUMPTION',
       certificationClaimed: false,
@@ -962,8 +1080,8 @@ export function buildMasterFacilityModel(
     {
       code: 'FAC-09',
       category: 'Structural Interface',
-      parameter: 'High-Bay Step & Seismic Separation Joints',
-      assumptionValue: `8 structural interface walls (TRD-IF-*) decoupling Z02 72 ft core frame from 32–44 ft adjacent wings`,
+      parameter: 'Open-Plan Roof-Step & Seismic Separation Joints',
+      assumptionValue: `8 open-plan boundary interfaces (TRD-IF-*) with painted floor demarcations, guardrails & high-bay seismic roof-step joints (legacy partitions available via Display toggle)`,
       source: 'masterFacilityModel.ts interfaces',
       status: 'PRELIMINARY_CONCEPTUAL_ASSUMPTION',
       certificationClaimed: false,
@@ -1007,6 +1125,7 @@ export function buildMasterFacilityModel(
     zones,
     zoneById,
     interfaces,
+    retainedEnclosures,
     totals,
     validation,
     inventory,

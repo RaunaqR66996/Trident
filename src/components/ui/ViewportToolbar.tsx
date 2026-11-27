@@ -7,7 +7,13 @@ import type {
   PrimaryZoneId,
   ZoneVisibilityMap,
 } from '../../facility/masterFacilityTypes';
-import type { SelectedFloor, ViewPreset, VisibilityState } from '../../types/viewport';
+import type {
+  SelectedFloor,
+  ViewPreset,
+  ViewportMouseControls,
+  VisibilityState,
+} from '../../types/viewport';
+import { DEFAULT_VIEWPORT_MOUSE_CONTROLS } from '../../types/viewport';
 import {
   DropdownDivider,
   DropdownItem,
@@ -70,6 +76,10 @@ interface ViewportToolbarProps {
   onOpenEngineeringTab: () => void;
   onToggleInspector: () => void;
   onToggleLayoutEditor: () => void;
+  onEnterTridentWalk?: () => void;
+  mouseControls?: ViewportMouseControls;
+  onUpdateMouseControls?: (patch: Partial<ViewportMouseControls>) => void;
+  initialOpenMenu?: MenuId | null;
 }
 
 const VIEW_OPTIONS: readonly ToggleOption<ViewPreset>[] = [
@@ -143,14 +153,14 @@ const NAV_LAYER_OPTIONS: readonly ToggleOption<keyof VisibilityState>[] = [
   { id: 'restrictedLocations', label: 'Restricted', dotColor: '#dc2626' },
 ];
 
-const REFERENCE_LAYER_OPTIONS: readonly ToggleOption<keyof VisibilityState>[] = [
+export const REFERENCE_LAYER_OPTIONS: readonly ToggleOption<keyof VisibilityState>[] = [
   { id: 'grid', label: 'Bay Grid', dotColor: '#475569' },
   { id: 'dimensions', label: 'Dimensions', dotColor: '#0f172a' },
   { id: 'moduleBoundaries', label: 'Bay Borders', dotColor: '#0f766e' },
   { id: 'facilityZones', label: 'Core Zones', dotColor: '#16a34a' },
   { id: 'zoneLabels', label: 'Zone Names', dotColor: '#0369a1' },
   { id: 'exteriorWalls', label: 'Ext Walls', dotColor: '#475569' },
-  { id: 'interiorWalls', label: 'Int Interfaces', dotColor: '#d97706' },
+  { id: 'internalPartitions', label: 'Internal Partitions', dotColor: '#d97706' },
   { id: 'roofs', label: 'Roof Planes', dotColor: '#64748b' },
   { id: 'orientationIndicator', label: 'North Rose', dotColor: '#0284c7' },
 ];
@@ -209,8 +219,12 @@ export function ViewportToolbar({
   onOpenEngineeringTab,
   onToggleInspector,
   onToggleLayoutEditor,
+  onEnterTridentWalk,
+  mouseControls = DEFAULT_VIEWPORT_MOUSE_CONTROLS,
+  onUpdateMouseControls,
+  initialOpenMenu = null,
 }: ViewportToolbarProps) {
-  const [openMenu, setOpenMenu] = useState<MenuId | null>(null);
+  const [openMenu, setOpenMenu] = useState<MenuId | null>(initialOpenMenu);
 
   const toggleMenu = (id: MenuId) => {
     setOpenMenu((prev) => (prev === id ? null : id));
@@ -321,6 +335,61 @@ export function ViewportToolbar({
               closeMenu();
             }}
           />
+          {onEnterTridentWalk && (
+            <>
+              <DropdownDivider />
+              <DropdownItem
+                label="TRIDENT Walk (Immersive Twin)"
+                detail="Street View, Walk, Fly, Robot POV & Tours"
+                onClick={() => {
+                  onEnterTridentWalk();
+                  closeMenu();
+                }}
+              />
+            </>
+          )}
+          {onUpdateMouseControls && (
+            <>
+              <DropdownDivider />
+              <DropdownSection title="Mouse Controls (Left / Right Click)">
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  <label style={{ fontSize: 10.5, fontWeight: 600 }}>
+                    Left Click Action
+                    <select
+                      aria-label="Engineering Left Click Action"
+                      value={mouseControls.engineeringLeft}
+                      onChange={(e) =>
+                        onUpdateMouseControls({
+                          engineeringLeft: e.target.value as ViewportMouseControls['engineeringLeft'],
+                        })
+                      }
+                      style={{ width: '100%', marginTop: 2, fontSize: 11 }}
+                    >
+                      <option value="orbit">Left-Drag Orbit / Rotate</option>
+                      <option value="pan">Left-Drag Pan</option>
+                    </select>
+                  </label>
+                  <label style={{ fontSize: 10.5, fontWeight: 600 }}>
+                    Right Click Action
+                    <select
+                      aria-label="Engineering Right Click Action"
+                      value={mouseControls.engineeringRight}
+                      onChange={(e) =>
+                        onUpdateMouseControls({
+                          engineeringRight: e.target.value as ViewportMouseControls['engineeringRight'],
+                        })
+                      }
+                      style={{ width: '100%', marginTop: 2, fontSize: 11 }}
+                    >
+                      <option value="pan_and_menu">Right-Drag Pan + Context Menu</option>
+                      <option value="orbit_and_menu">Right-Drag Orbit + Context Menu</option>
+                      <option value="context_menu">Context Menu Only</option>
+                    </select>
+                  </label>
+                </div>
+              </DropdownSection>
+            </>
+          )}
         </DropdownMenu>
 
         <DropdownMenu
@@ -489,9 +558,9 @@ export function ViewportToolbar({
               onClick={() => onToggleVisibility('exteriorWalls')}
             />
             <DropdownItem
-              label="Interior Walls & Structural Interfaces"
-              checked={visibility.interiorWalls}
-              onClick={() => onToggleVisibility('interiorWalls')}
+              label="Internal Partitions (Comparison)"
+              checked={visibility.internalPartitions}
+              onClick={() => onToggleVisibility('internalPartitions')}
             />
             <DropdownItem
               label="Roof Planes"

@@ -299,13 +299,56 @@ export const InboundOperationsLayer = memo(function InboundOperationsLayer({
 
         {(asset.category === 'damaged_segregation' ||
           asset.category === 'quarantine_discrepancy') && (
-          <mesh
-            geometry={unitBox}
-            material={materials.quarantineCage}
-            position={[cx, heightY / 2, cz]}
-            scale={[lengthX * 0.92, heightY, depthZ * 0.88]}
-            onClick={handleClick}
-          />
+          <group>
+            {/* Open safety wire-mesh perimeter guarding (Stage 05.2.11.2 — no opaque solid partition box) */}
+            {[
+              [b.minX + 0.6, b.minZ + 0.6],
+              [b.maxX - 0.6, b.minZ + 0.6],
+              [b.minX + 0.6, b.maxZ - 0.6],
+              [b.maxX - 0.6, b.maxZ - 0.6],
+            ].map(([px, pz], idx) => (
+              <mesh
+                key={`post-${idx}`}
+                geometry={unitBox}
+                material={materials.dockFrame}
+                position={[px, 4.0, pz]}
+                scale={[0.45, 8.0, 0.45]}
+                raycast={NOOP_RAYCAST}
+              />
+            ))}
+            {[3.6, 7.8].map((railY, rIdx) => (
+              <group key={`rail-${rIdx}`}>
+                <mesh
+                  geometry={unitBox}
+                  material={materials.depalFrame}
+                  position={[cx, railY, b.minZ + 0.6]}
+                  scale={[lengthX * 0.94, 0.25, 0.25]}
+                  raycast={NOOP_RAYCAST}
+                />
+                <mesh
+                  geometry={unitBox}
+                  material={materials.depalFrame}
+                  position={[cx, railY, b.maxZ - 0.6]}
+                  scale={[lengthX * 0.94, 0.25, 0.25]}
+                  raycast={NOOP_RAYCAST}
+                />
+                <mesh
+                  geometry={unitBox}
+                  material={materials.depalFrame}
+                  position={[b.minX + 0.6, railY, cz]}
+                  scale={[0.25, 0.25, depthZ * 0.92]}
+                  raycast={NOOP_RAYCAST}
+                />
+                <mesh
+                  geometry={unitBox}
+                  material={materials.depalFrame}
+                  position={[b.maxX - 0.6, railY, cz]}
+                  scale={[0.25, 0.25, depthZ * 0.92]}
+                  raycast={NOOP_RAYCAST}
+                />
+              </group>
+            ))}
+          </group>
         )}
 
         {asset.category === 'induction_buffer' && (

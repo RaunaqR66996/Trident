@@ -27,8 +27,10 @@ import type {
   SelectedFloor,
   SlabControlState,
   ViewPreset,
+  ViewportMouseControls,
   VisibilityState,
 } from './types/viewport';
+import { DEFAULT_VIEWPORT_MOUSE_CONTROLS } from './types/viewport';
 import { useTridentFieldCompute } from './workers/useTridentFieldCompute';
 import {
   evaluateRobotRackCompatibility,
@@ -103,6 +105,9 @@ import { InboundAssetInspector } from './components/ui/InboundAssetInspector';
 import { ReserveAssetInspector } from './components/ui/ReserveAssetInspector';
 import { OutboundAssetInspector } from './components/ui/OutboundAssetInspector';
 import { VerticalTransportInspector } from './components/ui/VerticalTransportInspector';
+import { ViewportContextMenu } from './components/ui/ViewportContextMenu';
+import { TridentWalkHud } from './components/walk/TridentWalkHud';
+import type { WalkTargetPoseRequest } from './components/scene/CameraRig';
 import { NodeInspector } from './components/ui/NodeInspector';
 import { StructuralInspector } from './components/ui/StructuralInspector';
 import { FramingComparisonPanel } from './components/ui/FramingComparisonPanel';
@@ -143,6 +148,27 @@ import {
 import type { VerticalTransportConfig } from './vertical/verticalTransportTypes';
 import { DEFAULT_VERTICAL_TRANSPORT_CONFIG } from './vertical/verticalTransportLibrary';
 import { buildVerticalTransportModel } from './vertical/verticalTransportModel';
+import type {
+  WalkCameraPose,
+  WalkNavigationMode,
+  WalkRouteResult,
+  WalkSavedEngineeringSnapshot,
+  WalkSearchItem,
+  WalkSettingsState,
+  WalkTourDefinition,
+} from './walk/tridentWalkTypes';
+import {
+  buildWalkNavigationGraph,
+  findNearestWalkNode,
+  findShortestWalkRoute,
+} from './walk/walkNavigationGraph';
+import { buildWalkCollisionGrid } from './walk/walkCollisionGrid';
+import { buildFacilitySearchIndex } from './walk/walkSearchIndex';
+import {
+  buildPredefinedGuidedTours,
+  loadCustomWalkTours,
+  saveCustomWalkTours,
+} from './walk/walkGuidedTours';
 import type {
   MasterFacilityZoningConfig,
   SavedZoningPreset,
@@ -223,7 +249,7 @@ export function App() {
     facilityZones: true,
     zoneLabels: true,
     exteriorWalls: true,
-    interiorWalls: true,
+    internalPartitions: false,
     roofs: false,
     orientationIndicator: true,
     inboundOperations: true,
@@ -290,6 +316,60 @@ export function App() {
   const [verticalConfig, setVerticalConfig] = useState<VerticalTransportConfig>(
     DEFAULT_VERTICAL_TRANSPORT_CONFIG,
   );
+  const [walkMode, setWalkMode] = useState<WalkNavigationMode>('engineering');
+  const [walkSettings, setWalkSettings] = useState<WalkSettingsState>({
+    eyeHeightFt: 5.5,
+    fovDeg: 68,
+    visualPreset: 'balanced',
+    lightingMode: 'daylight',
+    floorVisibilityMode: 'full_facility',
+    adaptiveQuality: true,
+    floorSpecificRendering: false,
+    showStreetArrows: true,
+    showRouteRibbon: true,
+  });
+  const [walkPose, setWalkPose] = useState<WalkCameraPose>({
+    x: 0,
+    y: 5.5,
+    z: -485,
+    yawRad: Math.PI,
+    pitchRad: -0.03,
+    fovDeg: 65,
+    floorId: 'L00',
+    activeNodeId: 'TRD-WLK-EXT-NORTH',
+    zoneId: 'EXTERIOR',
+    sectionId: null,
+    moduleId: null,
+    locationLabel: 'Exterior Truck Yard & Apron · EL +0 ft',
+  });
+  const [walkTargetPose, setWalkTargetPose] = useState<WalkTargetPoseRequest | null>(null);
+  const [walkRestoreSnapshot, setWalkRestoreSnapshot] =
+    useState<WalkSavedEngineeringSnapshot | null>(null);
+  const walkSavedSnapshotRef = useRef<WalkSavedEngineeringSnapshot | null>(null);
+  const walkSavedUiRef = useRef<{
+    selectedFloor: SelectedFloor;
+    explorerOpen: boolean;
+    rightSidebarOpen: boolean;
+  } | null>(null);
+  const [walkHistory, setWalkHistory] = useState<string[]>([]);
+  const [walkRoute, setWalkRoute] = useState<WalkRouteResult | null>(null);
+  const [walkDestinationPos, setWalkDestinationPos] = useState<
+    readonly [number, number, number] | null
+  >(null);
+  const [walkInspectedItem, setWalkInspectedItem] = useState<WalkSearchItem | null>(null);
+  const [customTours, setCustomTours] = useState<WalkTourDefinition[]>(() =>
+    loadCustomWalkTours(),
+  );
+  const [activeTourId, setActiveTourId] = useState<string>('executive_overview');
+  const [activeTourWpIdx, setActiveTourWpIdx] = useState<number>(0);
+  const [tourPlaying, setTourPlaying] = useState<boolean>(false);
+  const [tourSpeed, setTourSpeed] = useState<number>(1.0);
+  const [mouseControls, setMouseControls] = useState<ViewportMouseControls>(
+    DEFAULT_VIEWPORT_MOUSE_CONTROLS,
+  );
+  const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
+  const [walkSearchNonce, setWalkSearchNonce] = useState(0);
+  const rightClickOriginRef = useRef<{ x: number; y: number } | null>(null);
   const [layoutEditorOpen, setLayoutEditorOpen] = useState(false);
   const [layoutFloorId, setLayoutFloorId] = useState<FloorLevelId>('L00');
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
@@ -615,6 +695,83 @@ export function App() {
     setVerticalConfig(DEFAULT_VERTICAL_TRANSPORT_CONFIG);
   }, []);
 
+  const walkGraph = useMemo(
+    () =>
+      buildWalkNavigationGraph({
+        structuralModel: model,
+        framework,
+        masterFacility,
+        floorFields,
+        facilityDeployment,
+        inboundOperations,
+        reserveStorage,
+        outboundOperations,
+      }),
+    [
+      model,
+      framework,
+      masterFacility,
+      floorFields,
+      facilityDeployment,
+      inboundOperations,
+      reserveStorage,
+      outboundOperations,
+    ],
+  );
+
+  const walkCollisionGrid = useMemo(
+    () =>
+      buildWalkCollisionGrid({
+        structuralModel: model,
+        framework,
+        masterFacility,
+        facilityDeployment,
+        inboundOperations,
+        reserveStorage,
+        outboundOperations,
+        verticalTransport,
+      }),
+    [
+      model,
+      framework,
+      masterFacility,
+      facilityDeployment,
+      inboundOperations,
+      reserveStorage,
+      outboundOperations,
+      verticalTransport,
+    ],
+  );
+
+  const walkSearchItems = useMemo(
+    () =>
+      buildFacilitySearchIndex({
+        graph: walkGraph,
+        masterFacility,
+        floorFields,
+        facilityDeployment,
+        inboundOperations,
+        reserveStorage,
+        outboundOperations,
+        verticalTransport,
+      }),
+    [
+      walkGraph,
+      masterFacility,
+      floorFields,
+      facilityDeployment,
+      inboundOperations,
+      reserveStorage,
+      outboundOperations,
+      verticalTransport,
+    ],
+  );
+
+  const walkTours = useMemo(
+    () => [...buildPredefinedGuidedTours(walkGraph, walkSearchItems), ...customTours],
+    [walkGraph, walkSearchItems, customTours],
+  );
+
   const handleUpdateMasterAssumptions = useCallback(
     (patch: Partial<MasterFacilityAssumptionsConfig>) => {
       setMasterAssumptions((prev) => ({ ...prev, ...patch }));
@@ -887,6 +1044,333 @@ export function App() {
       nonce: (prev?.nonce ?? 0) + 1,
     }));
   }, []);
+
+  const moveCameraToNode = useCallback(
+    (nodeId: string, durationSec = 0.45, pushHistory = true) => {
+      const node = walkGraph.nodeById.get(nodeId);
+      if (!node) return;
+      if (pushHistory && walkPose.activeNodeId && walkPose.activeNodeId !== nodeId) {
+        setWalkHistory((prev) => [...prev.slice(-19), walkPose.activeNodeId!]);
+      }
+      const floorBase =
+        node.floorId === 'L01'
+          ? framework.firstFloorFflFt
+          : node.floorId === 'L02'
+            ? framework.secondFloorFflFt
+            : model.elevations.datumFt;
+      const eyeOffset = walkMode === 'robot_pov' ? 1.65 : walkSettings.eyeHeightFt;
+      const targetY = floorBase + eyeOffset;
+      setWalkTargetPose((prev) => ({
+        x: node.worldPos[0],
+        y: targetY,
+        z: node.worldPos[2],
+        yawRad: node.defaultYawRad,
+        pitchRad: -0.03,
+        floorId: node.floorId,
+        activeNodeId: node.id,
+        fovDeg: walkSettings.fovDeg,
+        durationSec,
+        nonce: (prev?.nonce ?? 0) + 1,
+      }));
+      setWalkPose((prev) => ({
+        ...prev,
+        x: node.worldPos[0],
+        y: targetY,
+        z: node.worldPos[2],
+        yawRad: node.defaultYawRad,
+        pitchRad: -0.03,
+        floorId: node.floorId,
+        activeNodeId: node.id,
+        zoneId: node.zoneId,
+        sectionId: node.sectionId,
+        moduleId: node.moduleId,
+        locationLabel: node.label,
+      }));
+    },
+    [
+      walkGraph,
+      walkPose.activeNodeId,
+      framework.firstFloorFflFt,
+      framework.secondFloorFflFt,
+      model.elevations.datumFt,
+      walkMode,
+      walkSettings.eyeHeightFt,
+      walkSettings.fovDeg,
+    ],
+  );
+
+  const handleEnterTridentWalk = useCallback(
+    (initialMode: WalkNavigationMode = 'street_view') => {
+      walkSavedUiRef.current = {
+        selectedFloor,
+        explorerOpen,
+        rightSidebarOpen,
+      };
+      setExplorerOpen(false);
+      setRightSidebarOpen(false);
+      setFramingOpen(false);
+      setModulesOpen(false);
+      setConfigOpen(false);
+      setWalkRoute(null);
+      setWalkDestinationPos(null);
+      setWalkInspectedItem(null);
+      setWalkMode(initialMode);
+      const startId = walkPose.activeNodeId ?? 'TRD-WLK-EXT-NORTH';
+      moveCameraToNode(startId, 0, false);
+    },
+    [selectedFloor, explorerOpen, rightSidebarOpen, walkPose.activeNodeId, moveCameraToNode],
+  );
+
+  const handleExitTridentWalk = useCallback(() => {
+    setTourPlaying(false);
+    setWalkMode('engineering');
+    setWalkInspectedItem(null);
+    setWalkRoute(null);
+    setWalkDestinationPos(null);
+    if (walkSavedSnapshotRef.current) {
+      setWalkRestoreSnapshot({ ...walkSavedSnapshotRef.current });
+    }
+    if (walkSavedUiRef.current) {
+      setSelectedFloor(walkSavedUiRef.current.selectedFloor);
+      setExplorerOpen(walkSavedUiRef.current.explorerOpen);
+      setRightSidebarOpen(walkSavedUiRef.current.rightSidebarOpen);
+    }
+  }, []);
+
+  const handleChangeWalkMode = useCallback(
+    (nextMode: WalkNavigationMode) => {
+      if (nextMode === 'engineering') {
+        handleExitTridentWalk();
+        return;
+      }
+      setWalkMode(nextMode);
+      if (nextMode === 'guided_tour') {
+        const tour = walkTours.find((t) => t.id === activeTourId) ?? walkTours[0];
+        const firstWp = tour?.waypoints[0];
+        if (firstWp) {
+          setActiveTourWpIdx(0);
+          setTourPlaying(true);
+          setWalkTargetPose((prev) => ({
+            x: firstWp.worldPos[0],
+            y: firstWp.worldPos[1],
+            z: firstWp.worldPos[2],
+            yawRad: firstWp.yawRad,
+            pitchRad: firstWp.pitchRad,
+            floorId: firstWp.floorId,
+            activeNodeId: firstWp.nodeId,
+            durationSec: 0.7,
+            nonce: (prev?.nonce ?? 0) + 1,
+          }));
+        }
+      } else {
+        setTourPlaying(false);
+      }
+    },
+    [handleExitTridentWalk, walkTours, activeTourId],
+  );
+
+  const handleSwitchWalkFloor = useCallback(
+    (targetFloor: FloorLevelId) => {
+      // Transition cleanly via nearest modeled personnel stair/elevator connector
+      const connectorNodes = walkGraph.nodesByFloor[targetFloor].filter(
+        (n) => n.accessibility === 'vertical_personnel',
+      );
+      let best = connectorNodes[0] ?? walkGraph.nodesByFloor[targetFloor][0];
+      let bestD = Infinity;
+      for (const cand of connectorNodes) {
+        const d = Math.hypot(cand.worldPos[0] - walkPose.x, cand.worldPos[2] - walkPose.z);
+        if (d < bestD) {
+          bestD = d;
+          best = cand;
+        }
+      }
+      if (!best) return;
+      const elev =
+        targetFloor === 'L01'
+          ? framework.firstFloorFflFt
+          : targetFloor === 'L02'
+            ? framework.secondFloorFflFt
+            : model.elevations.datumFt;
+      const eyeY = elev + (walkMode === 'robot_pov' ? 1.65 : walkSettings.eyeHeightFt);
+      setWalkTargetPose((prev) => ({
+        x: best.worldPos[0],
+        y: eyeY,
+        z: best.worldPos[2],
+        yawRad: walkPose.yawRad, // preserve camera orientation across floors
+        pitchRad: walkPose.pitchRad,
+        floorId: targetFloor,
+        activeNodeId: best.id,
+        durationSec: 0.45,
+        nonce: (prev?.nonce ?? 0) + 1,
+      }));
+      setWalkPose((prev) => ({
+        ...prev,
+        x: best.worldPos[0],
+        y: eyeY,
+        z: best.worldPos[2],
+        floorId: targetFloor,
+        activeNodeId: best.id,
+        locationLabel: best.label,
+      }));
+    },
+    [
+      walkGraph,
+      walkPose.x,
+      walkPose.z,
+      walkPose.yawRad,
+      walkPose.pitchRad,
+      framework.firstFloorFflFt,
+      framework.secondFloorFflFt,
+      model.elevations.datumFt,
+      walkMode,
+      walkSettings.eyeHeightFt,
+    ],
+  );
+
+  const handleWalkMoveToPoint = useCallback(
+    (worldX: number, worldZ: number, floorId: FloorLevelId) => {
+      const nearest = findNearestWalkNode(walkGraph, worldX, worldZ, floorId, true);
+      if (walkMode === 'street_view' && nearest) {
+        moveCameraToNode(nearest.id, 0.45, true);
+        return;
+      }
+      const elev =
+        floorId === 'L01'
+          ? framework.firstFloorFflFt
+          : floorId === 'L02'
+            ? framework.secondFloorFflFt
+            : model.elevations.datumFt;
+      const eyeY = elev + (walkMode === 'robot_pov' ? 1.65 : walkSettings.eyeHeightFt);
+      setWalkTargetPose((prev) => ({
+        x: worldX,
+        y: eyeY,
+        z: worldZ,
+        yawRad: walkPose.yawRad,
+        pitchRad: walkPose.pitchRad,
+        floorId,
+        activeNodeId: nearest?.id ?? null,
+        durationSec: 0.35,
+        nonce: (prev?.nonce ?? 0) + 1,
+      }));
+    },
+    [
+      walkGraph,
+      walkMode,
+      moveCameraToNode,
+      framework.firstFloorFflFt,
+      framework.secondFloorFflFt,
+      model.elevations.datumFt,
+      walkSettings.eyeHeightFt,
+      walkPose.yawRad,
+      walkPose.pitchRad,
+    ],
+  );
+
+  const handleWalkNavigateToItem = useCallback(
+    (item: WalkSearchItem) => {
+      setWalkDestinationPos(item.worldPos);
+      setWalkInspectedItem(item);
+      const startNodeId =
+        walkPose.activeNodeId ??
+        findNearestWalkNode(walkGraph, walkPose.x, walkPose.z, walkPose.floorId, true)?.id ??
+        'TRD-WLK-EXT-NORTH';
+
+      if (!item.reachablePedestrian || !item.nearestWalkNodeId) {
+        setWalkRoute({
+          reachable: false,
+          unreachableReason:
+            item.unreachableReason ??
+            `Destination "${item.title}" is restricted from pedestrian access.`,
+          nodeIds: [],
+          waypointsWorld: [],
+          totalDistanceFt: 0,
+          floorTransitions: [],
+        });
+        return;
+      }
+
+      const route = findShortestWalkRoute(walkGraph, startNodeId, item.nearestWalkNodeId, {
+        pedestrianOnly: walkMode !== 'fly',
+      });
+      setWalkRoute(route);
+      if (route.reachable) {
+        moveCameraToNode(item.nearestWalkNodeId, 0.55, true);
+      }
+    },
+    [walkPose.activeNodeId, walkPose.x, walkPose.z, walkPose.floorId, walkGraph, walkMode, moveCameraToNode],
+  );
+
+  const handleUpdateMouseControls = useCallback((patch: Partial<ViewportMouseControls>) => {
+    setMouseControls((prev) => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleWalkStepBack = useCallback(() => {
+    if (walkHistory.length === 0) return;
+    const prevId = walkHistory[walkHistory.length - 1];
+    setWalkHistory((h) => h.slice(0, -1));
+    moveCameraToNode(prevId, 0.45, false);
+  }, [walkHistory, moveCameraToNode]);
+
+  const handleWalkResetOrientation = useCallback(() => {
+    const node = walkPose.activeNodeId ? walkGraph.nodeById.get(walkPose.activeNodeId) : null;
+    setWalkTargetPose((prev) => ({
+      x: walkPose.x,
+      y: walkPose.y,
+      z: walkPose.z,
+      yawRad: node?.defaultYawRad ?? 0,
+      pitchRad: -0.03,
+      floorId: walkPose.floorId,
+      activeNodeId: walkPose.activeNodeId,
+      fovDeg: 65,
+      durationSec: 0.25,
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
+  }, [walkPose.activeNodeId, walkPose.x, walkPose.y, walkPose.z, walkPose.floorId, walkGraph]);
+
+  // Automatic Guided Tour Waypoint Progression
+  useEffect(() => {
+    if (walkMode !== 'guided_tour' || !tourPlaying) return;
+    const tour = walkTours.find((t) => t.id === activeTourId) ?? walkTours[0];
+    if (!tour || tour.waypoints.length === 0) return;
+    const wp = tour.waypoints[activeTourWpIdx] ?? tour.waypoints[0];
+    const timer = window.setTimeout(() => {
+      const nextIdx = (activeTourWpIdx + 1) % tour.waypoints.length;
+      const nextWp = tour.waypoints[nextIdx];
+      setActiveTourWpIdx(nextIdx);
+      setWalkTargetPose((prev) => ({
+        x: nextWp.worldPos[0],
+        y: nextWp.worldPos[1],
+        z: nextWp.worldPos[2],
+        yawRad: nextWp.yawRad,
+        pitchRad: nextWp.pitchRad,
+        floorId: nextWp.floorId,
+        activeNodeId: nextWp.nodeId,
+        durationSec: 0.75,
+        nonce: (prev?.nonce ?? 0) + 1,
+      }));
+      if (nextWp.highlightSearchId) {
+        const hit = walkSearchItems.find((i) => i.id === nextWp.highlightSearchId);
+        setWalkDestinationPos(hit?.worldPos ?? null);
+        setWalkInspectedItem(hit ?? null);
+      } else {
+        setWalkDestinationPos(null);
+      }
+    }, Math.max(1500, ((wp?.dwellSec ?? 5) * 1000) / Math.max(0.25, tourSpeed)));
+
+    return () => window.clearTimeout(timer);
+  }, [walkMode, tourPlaying, walkTours, activeTourId, activeTourWpIdx, tourSpeed, walkSearchItems]);
+
+  // Adaptive Quality Monitor during active TRIDENT Walk (only steps down if sustained FPS < 28)
+  useEffect(() => {
+    if (walkMode === 'engineering' || !walkSettings.adaptiveQuality) return;
+    if (telemetry.fps > 0 && telemetry.fps < 28 && graphics.resolutionScale > 0.75) {
+      setGraphics((prev) => ({
+        ...prev,
+        resolutionScale: 0.75,
+        lodBias: 'aggressive',
+      }));
+    }
+  }, [walkMode, walkSettings.adaptiveQuality, telemetry.fps, graphics.resolutionScale]);
 
   const handleSelectFloor = useCallback((floor: SelectedFloor) => {
     setSelectedFloor(floor);
@@ -1286,6 +1770,14 @@ export function App() {
       }
 
       if (e.key === 'Escape') {
+        if (contextMenuPos) {
+          setContextMenuPos(null);
+          return;
+        }
+        if (walkMode !== 'engineering') {
+          handleExitTridentWalk();
+          return;
+        }
         if (fullscreenViewport) {
           setFullscreenViewport(false);
           return;
@@ -1325,14 +1817,38 @@ export function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [fullscreenViewport, handleSelectViewPreset, pinnedPanels, viewPreset]);
+  }, [fullscreenViewport, handleSelectViewPreset, pinnedPanels, viewPreset, walkMode, contextMenuPos, handleExitTridentWalk]);
 
   const inspectorSideOffsetPx =
     rightSidebarOpen && !rightSidebarCollapsed ? rightSidebarWidthPx + 20 : 10;
 
   return (
     <main className={`app-shell ${fullscreenViewport ? 'is-fullscreen' : ''}`}>
-      <div className="viewport-canvas-wrap">
+      <div
+        className="viewport-canvas-wrap"
+        onContextMenu={(e) => e.preventDefault()}
+        onPointerDown={(e) => {
+          if (e.button === 2) {
+            rightClickOriginRef.current = { x: e.clientX, y: e.clientY };
+          } else {
+            setContextMenuPos(null);
+          }
+        }}
+        onPointerUp={(e) => {
+          if (e.button === 2 && rightClickOriginRef.current) {
+            const dist = Math.hypot(
+              e.clientX - rightClickOriginRef.current.x,
+              e.clientY - rightClickOriginRef.current.y,
+            );
+            rightClickOriginRef.current = null;
+            if (dist <= 6) {
+              if (walkMode === 'engineering' || mouseControls.walkRight === 'context_menu') {
+                setContextMenuPos({ x: e.clientX, y: e.clientY });
+              }
+            }
+          }
+        }}
+      >
         <TridentScene
           model={model}
           masterFacility={masterFacility}
@@ -1342,16 +1858,58 @@ export function App() {
           onSelectMacroZone={handleSelectMacroZone}
           inboundOperations={inboundOperations}
           selectedInboundAssetId={selectedInboundAssetId}
-          onSelectInboundAsset={handleSelectInboundAsset}
+          onSelectInboundAsset={(id) => {
+            handleSelectInboundAsset(id);
+            if (walkMode !== 'engineering' && id) {
+              const hit = walkSearchItems.find((i) => i.id === id);
+              if (hit) setWalkInspectedItem(hit);
+            }
+          }}
           reserveStorage={reserveStorage}
           selectedReserveBlockId={selectedReserveBlockId}
-          onSelectReserveBlock={handleSelectReserveBlock}
+          onSelectReserveBlock={(id) => {
+            handleSelectReserveBlock(id);
+            if (walkMode !== 'engineering' && id) {
+              const hit = walkSearchItems.find((i) => i.id === id);
+              if (hit) setWalkInspectedItem(hit);
+            }
+          }}
           outboundOperations={outboundOperations}
           selectedOutboundAssetId={selectedOutboundAssetId}
-          onSelectOutboundAsset={handleSelectOutboundAsset}
+          onSelectOutboundAsset={(id) => {
+            handleSelectOutboundAsset(id);
+            if (walkMode !== 'engineering' && id) {
+              const hit = walkSearchItems.find((i) => i.id === id);
+              if (hit) setWalkInspectedItem(hit);
+            }
+          }}
           verticalTransport={verticalTransport}
           selectedVerticalAssetId={selectedVerticalAssetId}
-          onSelectVerticalAsset={handleSelectVerticalAsset}
+          onSelectVerticalAsset={(id) => {
+            handleSelectVerticalAsset(id);
+            if (walkMode !== 'engineering' && id) {
+              const hit = walkSearchItems.find((i) => i.id === id);
+              if (hit) setWalkInspectedItem(hit);
+            }
+          }}
+          walkMode={walkMode}
+          walkGraph={walkGraph}
+          walkCollisionGrid={walkCollisionGrid}
+          walkSettings={walkSettings}
+          walkActiveFloorId={walkPose.floorId}
+          walkActiveNodeId={walkPose.activeNodeId}
+          walkRoute={walkRoute}
+          walkTargetPose={walkTargetPose}
+          walkRestoreSnapshot={walkRestoreSnapshot}
+          selectedHighlightPos={walkDestinationPos}
+          onSelectWalkNode={(nid) => moveCameraToNode(nid, 0.45, true)}
+          onWalkMoveToPoint={handleWalkMoveToPoint}
+          onSaveEngineeringSnapshot={(snap) => {
+            walkSavedSnapshotRef.current = snap;
+          }}
+          onWalkPoseChange={setWalkPose}
+          mouseControls={mouseControls}
+          onWalkStepBack={handleWalkStepBack}
           floorFields={floorFields}
           framework={framework}
           explorerSelection={explorerSelection}
@@ -1385,7 +1943,137 @@ export function App() {
         />
       </div>
 
-      {fullscreenViewport ? (
+      {walkMode !== 'engineering' ? (
+        <TridentWalkHud
+          walkMode={walkMode}
+          pose={walkPose}
+          settings={walkSettings}
+          telemetry={telemetry}
+          masterFacility={masterFacility}
+          floorFields={floorFields}
+          graph={walkGraph}
+          route={walkRoute}
+          destinationPos={walkDestinationPos}
+          canStepBack={walkHistory.length > 0}
+          fullscreenViewport={fullscreenViewport}
+          searchItems={walkSearchItems}
+          inspectedItem={walkInspectedItem}
+          tours={walkTours}
+          activeTourId={activeTourId}
+          activeTourWaypointIndex={activeTourWpIdx}
+          tourPlaying={tourPlaying}
+          tourSpeed={tourSpeed}
+          onChangeMode={handleChangeWalkMode}
+          onSwitchFloor={handleSwitchWalkFloor}
+          onStepBack={handleWalkStepBack}
+          onResetOrientation={handleWalkResetOrientation}
+          onAdjustZoomFov={(delta) =>
+            setWalkSettings((prev) => ({
+              ...prev,
+              fovDeg: Math.max(30, Math.min(95, prev.fovDeg + delta)),
+            }))
+          }
+          onUpdateSettings={(patch) => setWalkSettings((prev) => ({ ...prev, ...patch }))}
+          onClickMapNavigate={(wx, wz, fid) => handleWalkMoveToPoint(wx, wz, fid)}
+          onSearchNavigate={handleWalkNavigateToItem}
+          onSearchShowOnMap={(item) => {
+            setWalkDestinationPos(item.worldPos);
+            setWalkInspectedItem(item);
+          }}
+          onSearchInspect={(item) => setWalkInspectedItem(item)}
+          onSearchFitEngineering={(item) => {
+            handleExitTridentWalk();
+            if (item.inspectKind === 'module') handleFocusModule(item.inspectId);
+            else if (item.inspectKind === 'inbound_asset') handleFocusInboundAsset(item.inspectId);
+            else if (item.inspectKind === 'reserve_block') handleFocusReserveBlock(item.inspectId);
+            else if (item.inspectKind === 'outbound_asset') handleFocusOutboundAsset(item.inspectId);
+            else if (item.inspectKind === 'vertical_asset') handleFocusVerticalAsset(item.inspectId);
+            else handleFitFacility();
+          }}
+          onIsolate3DItem={(item) => {
+            handleExitTridentWalk();
+            setEquipmentLibOpen(true);
+            handleSelectViewPreset('equipment');
+            if (item.inspectKind === 'deployed_robot' || item.category === 'amr') {
+              setInspectionSubMode('robots');
+            } else if (item.category === 'induction_station') {
+              setInspectionSubMode('induction');
+            } else if (item.category === 'picking_station') {
+              setInspectionSubMode('outbound');
+            } else if (item.category === 'charging_station' || item.category === 'maintenance_bay') {
+              setInspectionSubMode('charging_maint');
+            } else {
+              setInspectionSubMode('racks');
+            }
+          }}
+          onOpenDockedInspector={() => {
+            setRightSidebarOpen(true);
+            setRightSidebarCollapsed(false);
+          }}
+          onCloseInspectedItem={() => setWalkInspectedItem(null)}
+          onSelectTour={(tid) => {
+            setActiveTourId(tid);
+            setActiveTourWpIdx(0);
+            const t = walkTours.find((x) => x.id === tid);
+            if (t?.waypoints[0]) {
+              const first = t.waypoints[0];
+              setWalkTargetPose((prev) => ({
+                x: first.worldPos[0],
+                y: first.worldPos[1],
+                z: first.worldPos[2],
+                yawRad: first.yawRad,
+                pitchRad: first.pitchRad,
+                floorId: first.floorId,
+                activeNodeId: first.nodeId,
+                durationSec: 0.6,
+                nonce: (prev?.nonce ?? 0) + 1,
+              }));
+            }
+          }}
+          onToggleTourPlay={() => setTourPlaying((p) => !p)}
+          onStepTourWaypoint={(delta) => {
+            const tour = walkTours.find((t) => t.id === activeTourId) ?? walkTours[0];
+            if (!tour || tour.waypoints.length === 0) return;
+            const nextIdx =
+              (activeTourWpIdx + delta + tour.waypoints.length) % tour.waypoints.length;
+            setActiveTourWpIdx(nextIdx);
+            const nextWp = tour.waypoints[nextIdx];
+            setWalkTargetPose((prev) => ({
+              x: nextWp.worldPos[0],
+              y: nextWp.worldPos[1],
+              z: nextWp.worldPos[2],
+              yawRad: nextWp.yawRad,
+              pitchRad: nextWp.pitchRad,
+              floorId: nextWp.floorId,
+              activeNodeId: nextWp.nodeId,
+              durationSec: 0.65,
+              nonce: (prev?.nonce ?? 0) + 1,
+            }));
+          }}
+          onChangeTourSpeed={setTourSpeed}
+          onSaveCustomTour={(tour) => {
+            setCustomTours((prev) => {
+              const next = [...prev, tour];
+              saveCustomWalkTours(next);
+              return next;
+            });
+          }}
+          onDeleteCustomTour={(tid) => {
+            setCustomTours((prev) => {
+              const next = prev.filter((t) => t.id !== tid);
+              saveCustomWalkTours(next);
+              return next;
+            });
+            setActiveTourId('executive_overview');
+            setActiveTourWpIdx(0);
+          }}
+          onToggleFullscreen={() => setFullscreenViewport((v) => !v)}
+          onExitWalk={handleExitTridentWalk}
+          mouseControls={mouseControls}
+          onUpdateMouseControls={handleUpdateMouseControls}
+          externalSearchNonce={walkSearchNonce}
+        />
+      ) : fullscreenViewport ? (
         <button
           type="button"
           className="bim-panel cad-fullscreen-exit"
@@ -1495,6 +2183,9 @@ export function App() {
               }
             }}
             onToggleLayoutEditor={() => setLayoutEditorOpen((prev) => !prev)}
+            onEnterTridentWalk={() => handleEnterTridentWalk('street_view')}
+            mouseControls={mouseControls}
+            onUpdateMouseControls={handleUpdateMouseControls}
           />
 
           {viewPreset === 'equipment' ? (
@@ -2031,6 +2722,31 @@ export function App() {
       />
         </>
       )}
+
+      <ViewportContextMenu
+        position={contextMenuPos}
+        walkMode={walkMode}
+        selectedFloor={selectedFloor}
+        walkFloorId={walkPose.floorId}
+        fullscreenViewport={fullscreenViewport}
+        onClose={() => setContextMenuPos(null)}
+        onFitFacility={handleFitFacility}
+        onFitSection={handleFitSection}
+        onResetView={handleResetView}
+        onSelectFloor={handleSelectFloor}
+        onEnterWalk={(mode) => handleEnterTridentWalk(mode)}
+        onWalkStepBack={handleWalkStepBack}
+        onWalkResetOrientation={handleWalkResetOrientation}
+        onWalkChangeMode={handleChangeWalkMode}
+        onWalkSwitchFloor={handleSwitchWalkFloor}
+        onWalkOpenSearch={() => setWalkSearchNonce((n) => n + 1)}
+        onExitWalk={handleExitTridentWalk}
+        onOpenInspector={() => {
+          setRightSidebarOpen(true);
+          setRightSidebarCollapsed(false);
+        }}
+        onToggleFullscreen={() => setFullscreenViewport((v) => !v)}
+      />
     </main>
   );
 }

@@ -122,7 +122,7 @@ describe('Project Trident Stage 05.2.1 — Master Facility Footprint & Spatial A
   });
 
   it('exposes Facility zone selection, visibility, and envelope toggles cleanly in the UI props', () => {
-    const { model, framework } = buildFixture();
+    const { model, framework, facility } = buildFixture();
     const noop = () => {};
     const vis: VisibilityState = {
       columns: true,
@@ -151,7 +151,7 @@ describe('Project Trident Stage 05.2.1 — Master Facility Footprint & Spatial A
       facilityZones: true,
       zoneLabels: true,
       exteriorWalls: true,
-      interiorWalls: true,
+      internalPartitions: false,
       roofs: false,
       orientationIndicator: true,
       inboundOperations: true,
@@ -218,10 +218,15 @@ describe('Project Trident Stage 05.2.1 — Master Facility Footprint & Spatial A
         onOpenEngineeringTab: noop,
         onToggleInspector: noop,
         onToggleLayoutEditor: noop,
+        initialOpenMenu: 'display',
       }),
     );
 
     expect(html).toContain('Facility');
     expect(html).toContain('Z01');
+    expect(html).toContain('Display');
+    expect(html).toContain('Internal Partitions');
+    expect(facility.retainedEnclosures).toHaveLength(4);
+    expect(facility.interfaces.every((i) => i.openPlanByDefault)).toBe(true);
   });
 });

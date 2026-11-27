@@ -76,7 +76,7 @@ export interface VisibilityState {
   facilityZones: boolean;
   zoneLabels: boolean;
   exteriorWalls: boolean;
-  interiorWalls: boolean;
+  internalPartitions: boolean;
   roofs: boolean;
   orientationIndicator: boolean;
   inboundOperations: boolean;
@@ -91,3 +91,22 @@ export interface VisibilityState {
   verticalTransport: boolean;
   verticalMaintenanceEnvelopes: boolean;
 }
+
+export type EngineeringLeftClickAction = 'orbit' | 'pan';
+export type EngineeringRightClickAction = 'pan_and_menu' | 'orbit_and_menu' | 'context_menu';
+export type WalkLeftClickAction = 'drag_look' | 'click_to_move' | 'inspect_select';
+export type WalkRightClickAction = 'context_menu' | 'drag_look' | 'step_back';
+
+export interface ViewportMouseControls {
+  readonly engineeringLeft: EngineeringLeftClickAction;
+  readonly engineeringRight: EngineeringRightClickAction;
+  readonly walkLeft: WalkLeftClickAction;
+  readonly walkRight: WalkRightClickAction;
+}
+
+export const DEFAULT_VIEWPORT_MOUSE_CONTROLS: ViewportMouseControls = {
+  engineeringLeft: 'orbit',
+  engineeringRight: 'pan_and_menu',
+  walkLeft: 'drag_look',
+  walkRight: 'context_menu',
+};

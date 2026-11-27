@@ -139,6 +139,28 @@ export interface PrimaryZoneDefinition {
   readonly operationalAreas: readonly ZoneOperationalAreaDef[];
 }
 
+export type RetainedEnclosureKind =
+  | 'fire_rated_mep'
+  | 'enclosed_office'
+  | 'glazed_control_tower';
+
+export interface RetainedEnclosureDef {
+  readonly id: string;
+  readonly zoneId: PrimaryZoneId;
+  readonly floorId: FloorLevelId;
+  readonly kind: RetainedEnclosureKind;
+  readonly label: string;
+  readonly fireRatedHours: number | null;
+  readonly worldBounds: WorldBoundsFt;
+  readonly doorOpening: {
+    readonly wall: 'north' | 'south' | 'east' | 'west';
+    readonly centerAlongFt: number;
+    readonly widthFt: number;
+    readonly heightFt: number;
+  };
+  readonly hasGlazedOverlook?: boolean;
+}
+
 export interface StructuralInterfaceDef {
   readonly id: string;
   readonly fromZoneId: PrimaryZoneId;
@@ -152,6 +174,8 @@ export interface StructuralInterfaceDef {
   readonly portalCount: number;
   readonly portalWidthFt: number;
   readonly portalHeightFt: number;
+  readonly openPlanByDefault: boolean;
+  readonly demarcationStyle: 'painted_floor_and_guarding' | 'open_concourse_boundary';
   readonly structuralNote: string;
 }
 
@@ -184,6 +208,7 @@ export interface MasterFacilityInventory {
   readonly totalSectionRecords: number;
   readonly totalOperationalAreaRecords: number;
   readonly totalInterfaceWalls: number;
+  readonly retainedEnclosureCount: number;
   readonly totalUniqueIdentifiers: number;
   readonly coreColumnsCount: number;
   readonly coreBaysPerFloor: number;
@@ -204,6 +229,7 @@ export interface MasterFacilityData {
   readonly zones: readonly PrimaryZoneDefinition[];
   readonly zoneById: Readonly<Record<PrimaryZoneId, PrimaryZoneDefinition>>;
   readonly interfaces: readonly StructuralInterfaceDef[];
+  readonly retainedEnclosures: readonly RetainedEnclosureDef[];
   readonly totals: ZoneAreaMetrics;
   readonly validation: MasterFacilityValidation;
   readonly inventory: MasterFacilityInventory;

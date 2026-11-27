@@ -109,7 +109,7 @@ function createWorkspaceFixture() {
     facilityZones: true,
     zoneLabels: true,
     exteriorWalls: true,
-    interiorWalls: true,
+    internalPartitions: false,
     roofs: false,
     orientationIndicator: true,
     inboundOperations: true,
